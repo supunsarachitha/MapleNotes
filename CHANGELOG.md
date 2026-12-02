@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-02
+
 ### Added
 
 - **Zoom in the image viewer:** pinch a picture, or double-tap the part you want to see (up to 4x), and drag to look
@@ -1027,7 +1029,8 @@ First release.
 - **Uploaded files** are served inline only for passive media types, and always with `nosniff` and a sandboxing
   Content-Security-Policy.
 
-[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.29.0...HEAD
+[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.30.0...HEAD
+[1.30.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.29.0...v1.30.0
 [1.29.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.28.1...v1.29.0
 [1.28.1]: https://github.com/supunsarachitha/MapleNotes/compare/v1.28.0...v1.28.1
 [1.28.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.27.0...v1.28.0

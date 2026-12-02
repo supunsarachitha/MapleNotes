@@ -809,6 +809,12 @@ with the same command; the data volume keeps everything.
 
 Database migrations run automatically at startup, after an automatic backup.
 
+### From 1.29 to 1.30
+
+Nothing to do: there are no migrations, new settings or new endpoints, and nothing changed for API clients. Settings
+has a search box, pictures can be zoomed, and the app opens offline on a network that hangs or behind a proxy's error
+page (open it online once after updating so the new offline copy is saved).
+
 ### From 1.28 to 1.29
 
 Nothing to do: there are no migrations, new settings or new endpoints, and nothing changed for API clients. Quick
