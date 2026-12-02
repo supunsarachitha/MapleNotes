@@ -92,4 +92,56 @@ describe("api client", () => {
     expect(init.headers).not.toHaveProperty("X-XSRF-TOKEN");
     expect(offline.isOffline()).toBe(true); // the answer was a saved copy
   });
+
+  it("still sends a request when a proxy answers the antiforgery token request, as Cloudflare does with the tunnel down", async () => {
+    vi.resetModules(); // a fresh page, which holds no token yet
+    const fresh = await import("./api");
+    fetchMock
+      .mockResolvedValueOnce(new Response("<h1>Error 1033</h1>", { status: 530, headers: { "Content-Type": "text/html" } }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ kdf: { salt: "c2FsdA==" }, upgrade: false }), {
+          headers: { "Content-Type": "application/json", "X-Maple-Offline": "1" },
+        }),
+      );
+
+    const prelogin = await fresh.api.prelogin("maple");
+
+    expect(prelogin.upgrade).toBe(false);
+    const [path, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(path).toBe("/api/v1/auth/prelogin");
+    expect(init.headers).not.toHaveProperty("X-XSRF-TOKEN");
+  });
+
+  it("stops waiting for an antiforgery token that never comes, so unlocking works offline on a hanging network", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.resetModules(); // a fresh page, which holds no token yet
+      const fresh = await import("./api");
+      // The token request neither answers nor fails until it is cancelled (a VPN or Wi-Fi with no way out).
+      fetchMock.mockImplementationOnce(
+        (_path: string, init?: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError")));
+          }),
+      );
+      fetchMock.mockResolvedValueOnce(
+        new Response(JSON.stringify({ kdf: { salt: "c2FsdA==" }, upgrade: false }), {
+          headers: { "Content-Type": "application/json", "X-Maple-Offline": "1" },
+        }),
+      );
+
+      const pending = fresh.api.prelogin("maple");
+      await vi.advanceTimersByTimeAsync(fresh.TOKEN_WAIT_MS - 1);
+      expect(fetchMock).toHaveBeenCalledTimes(1); // still waiting for the token
+      await vi.advanceTimersByTimeAsync(1);
+      const prelogin = await pending;
+
+      expect(prelogin.upgrade).toBe(false);
+      const [path, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+      expect(path).toBe("/api/v1/auth/prelogin");
+      expect(init.headers).not.toHaveProperty("X-XSRF-TOKEN");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -7,7 +7,7 @@ import { api } from "../lib/api";
 import { useBranding } from "../lib/branding";
 import { useEnabledKinds } from "../lib/kinds";
 import { MENU_INFO, menuOrder, type MenuItemId } from "../lib/menu";
-import { useOffline } from "../lib/offline";
+import { onlineAddress, serverUnreachable, useOffline } from "../lib/offline";
 import { usePendingCount } from "../lib/outbox";
 import { useOutboxSync } from "../lib/outboxSync";
 import { usePreferences } from "../lib/preferences";
@@ -224,6 +224,16 @@ function OfflineNotice() {
           : keepsChanges
             ? `You are offline. You can read notes you opened recently on this device. New notes and edits are kept here and saved when you are back online.${pending > 0 ? ` ${waiting}` : ""}`
             : "You are offline. You can read notes you opened recently on this device; changes cannot be saved until you are back online."}
+        {offline && serverUnreachable() && (
+          <>
+            {" "}
+            Your device is online but your server did not answer. If a sign-in page in front of it has expired, open it
+            from the server:{" "}
+            <a href={onlineAddress()} className="inline-flex min-h-11 items-center font-medium underline underline-offset-2">
+              Sign in again
+            </a>
+          </>
+        )}
       </span>
     </p>
   );

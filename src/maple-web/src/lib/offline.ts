@@ -8,6 +8,32 @@ import { useSyncExternalStore } from "react";
 /** The header the service worker sets on an answer from a saved copy (OFFLINE_HEADER in src/sw/offline.ts). */
 const SAVED_HEADER = "X-Maple-Offline";
 
+/** Opens a page from the server past the service worker (ONLINE_PARAM in src/sw/offline.ts). */
+export const ONLINE_PARAM = "maple-online";
+
+/**
+ * The current page's address with ONLINE_PARAM, for "Sign in again": the server, or a sign-in page in front of it
+ * (Cloudflare Access) whose session expired, answers it instead of the worker's saved copy.
+ */
+export function onlineAddress(location: Pick<Location, "pathname" | "search" | "hash"> = window.location): string {
+  const search = new URLSearchParams(location.search);
+  search.set(ONLINE_PARAM, "1");
+  return `${location.pathname}?${search.toString()}${location.hash}`;
+}
+
+/** Removes ONLINE_PARAM from the address once the page has opened, so a reload goes through the worker again. */
+export function dropOnlineParam(): void {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has(ONLINE_PARAM)) return;
+  url.searchParams.delete(ONLINE_PARAM);
+  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+}
+
+/** Whether the notes shown are saved copies while the device itself has a connection: the server did not answer. */
+export function serverUnreachable(): boolean {
+  return showingSaved && (typeof navigator === "undefined" || navigator.onLine !== false);
+}
+
 let showingSaved = false;
 const listeners = new Set<() => void>();
 
@@ -15,9 +41,20 @@ function changed(): void {
   listeners.forEach((listener) => listener());
 }
 
+/**
+ * A proxy's answer for the server (bad gateway, unavailable, gateway timeout, Cloudflare's 520-530), as in
+ * `isProxyFailure` in src/sw/offline.ts: the server itself was not reached.
+ */
+function fromProxy(status: number): boolean {
+  return status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 530);
+}
+
 /** Records whether the latest answer from the API came from a saved copy. */
 export function noteApiResponse(response: Response): void {
   const saved = response.headers.get(SAVED_HEADER) === "1";
+  // A proxy's error page for a request the worker keeps no copy of (reminders, for example) does not mean the server
+  // answered again: with the tunnel down, it would otherwise hide the offline notice the saved notes came with.
+  if (!saved && fromProxy(response.status)) return;
   if (saved === showingSaved) return;
   showingSaved = saved;
   changed();

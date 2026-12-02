@@ -92,16 +92,34 @@ export const ENROLMENT_REQUIRED_EVENT = "maple:second-factor-required";
 // the signed-in user, so a new one is fetched after signing in or out.
 let antiforgery: { token: string; header: string } | null = null;
 
-export async function refreshAntiforgeryToken(): Promise<{ token: string; header: string }> {
-  const response = await fetch("/api/v1/auth/antiforgery", { credentials: "same-origin" });
-  if (!response.ok) throw new ApiError(response.status, await readProblem(response));
-  const body = (await response.json()) as { token: string; headerName: string };
-  antiforgery = { token: body.token, header: body.headerName };
-  return antiforgery;
+/**
+ * How long a JSON request waits for an antiforgery token before it is sent without one. Offline on a network that
+ * neither answers nor fails, the token never comes, and unlocking (prelogin, answered by the service worker from its
+ * saved copy) would wait for ever. A server that is reached refuses the request without a token, and `request`
+ * fetches one then (with no time limit) and retries.
+ */
+export const TOKEN_WAIT_MS = 5_000;
+
+/** Fetches a new antiforgery token; with `timeoutMs`, gives up (an AbortError) when no answer came by then. */
+export async function refreshAntiforgeryToken(timeoutMs?: number): Promise<{ token: string; header: string }> {
+  const controller = timeoutMs === undefined ? undefined : new AbortController();
+  const timer = controller && setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch("/api/v1/auth/antiforgery", {
+      credentials: "same-origin",
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    if (!response.ok) throw new ApiError(response.status, await readProblem(response));
+    const body = (await response.json()) as { token: string; headerName: string };
+    antiforgery = { token: body.token, header: body.headerName };
+    return antiforgery;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-export async function antiforgeryHeaders(): Promise<Record<string, string>> {
-  const current = antiforgery ?? (await refreshAntiforgeryToken());
+export async function antiforgeryHeaders(timeoutMs?: number): Promise<Record<string, string>> {
+  const current = antiforgery ?? (await refreshAntiforgeryToken(timeoutMs));
   return { [current.header]: current.token };
 }
 
@@ -115,25 +133,40 @@ async function readProblem(response: Response): Promise<ProblemDetails> {
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
+/** How long the app waits for the session's secret before it shows the unlock screen instead (lib/e2ee.ts). */
+export const SESSION_KEY_WAIT_MS = 5_000;
+
 /**
  * Sends a JSON request. A request refused because the session must confirm it is its owner (403
  * `confirmation_required`) asks the person once (lib/confirmation.ts) and is repeated after they confirm; pass
  * `askConfirmation = false` where the caller handles that itself.
  */
-export async function request<T>(method: Method, path: string, body?: unknown, retry = true, askConfirmation = true): Promise<T> {
+export async function request<T>(
+  method: Method,
+  path: string,
+  body?: unknown,
+  retry = true,
+  askConfirmation = true,
+  timeoutMs?: number,
+): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   const raw = body instanceof Blob; // sent as it is, with its own type (an image, for example)
   if (body !== undefined) headers["Content-Type"] = raw ? body.type : "application/json";
   if (method !== "GET") {
     try {
-      Object.assign(headers, await antiforgeryHeaders());
-    } catch (error) {
-      // Offline, the token cannot be fetched, but the service worker may still answer from a saved copy (the password
-      // settings for unlocking). A server that is reached refuses the request without one, and the retry below fetches it.
-      if (!(error instanceof TypeError)) throw error;
+      Object.assign(headers, await antiforgeryHeaders(TOKEN_WAIT_MS));
+    } catch {
+      // Offline (the fetch failed, got no answer within TOKEN_WAIT_MS, or a proxy answered for the server, such as
+      // Cloudflare's 530 with the tunnel down), the token cannot be fetched, but the service worker may still answer
+      // from a saved copy (the password settings for unlocking). A server that is reached refuses the request without
+      // one, and the retry below fetches it again, failing then with the real reason.
     }
   }
 
+  // With `timeoutMs`, a request that has not been answered by then is cancelled and fails as unreachable: a network
+  // that neither answers nor fails would otherwise keep the caller waiting for ever.
+  const controller = timeoutMs === undefined ? undefined : new AbortController();
+  const timer = controller && setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
   try {
     response = await fetch(path, {
@@ -141,9 +174,12 @@ export async function request<T>(method: Method, path: string, body?: unknown, r
       headers,
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
       credentials: "same-origin",
+      ...(controller ? { signal: controller.signal } : {}),
     });
   } catch {
     throw new ApiError(0, { title: "Cannot reach the server. Check your connection and try again." });
+  } finally {
+    clearTimeout(timer);
   }
   noteApiResponse(response);
 
@@ -315,7 +351,8 @@ export const api = {
     request<void>("PUT", "/api/v1/auth/password", body),
 
   /** This session's secret (see crypto/keystore.ts). */
-  sessionKey: () => request<{ key: string }>("GET", "/api/v1/auth/session-key"),
+  /** Given up after SESSION_KEY_WAIT_MS, so an end-to-end account reaches the unlock screen on a hanging network. */
+  sessionKey: () => request<{ key: string }>("GET", "/api/v1/auth/session-key", undefined, true, true, SESSION_KEY_WAIT_MS),
 
   /** The account's signed-in browsers and devices, most recently used first. */
   sessions: () => request<SignedInSession[]>("GET", "/api/v1/auth/sessions"),

@@ -18,7 +18,12 @@ const shell: Shell = typeof __MAPLE_SHELL__ === "undefined" ? { version: "dev", 
 const worker = self as unknown as ServiceWorkerGlobalScope;
 let current: Unlocked | null = null;
 const opened = new Map<string, Promise<Opened>>();
-const offline: OfflineDeps = { origin: worker.location.origin, caches: worker.caches, fetch: (request) => fetch(request) };
+const offline: OfflineDeps = {
+  origin: worker.location.origin,
+  caches: worker.caches,
+  fetch: (request, init) => (init ? fetch(request, init) : fetch(request)),
+  reach: { unreachableUntil: 0 },
+};
 
 worker.addEventListener("install", (event) =>
   event.waitUntil(saveShell(shell, offline).then(() => worker.skipWaiting())),

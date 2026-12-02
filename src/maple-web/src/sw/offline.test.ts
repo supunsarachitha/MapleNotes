@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   apiKind,
   DATA_CACHE,
@@ -8,9 +8,12 @@ import {
   handleShell,
   isShellRequest,
   MAX_SAVED_READS,
+  NETWORK_WAIT_MS,
   OFFLINE_HEADER,
+  ONLINE_PARAM,
   saveShell,
   shellCache,
+  UNREACHABLE_MS,
   type OfflineDeps,
   type Shell,
 } from "./offline";
@@ -64,6 +67,7 @@ function setUp() {
   const deps: OfflineDeps = {
     origin: ORIGIN,
     caches,
+    reach: { unreachableUntil: 0 },
     fetch: async (request) => {
       if (!state.online) throw new TypeError("Failed to fetch");
       const route = routes.get(`${request.method} ${new URL(request.url).pathname}${new URL(request.url).search}`);
@@ -202,7 +206,6 @@ describe("offline reading in the service worker", () => {
 
   it("leaves files, searches, secrets and administration to the network", () => {
     for (const path of [
-      "/api/v1/auth/session-key",
       "/api/v1/auth/antiforgery",
       "/api/v1/attachments/0190a5d0-0000-7000-8000-000000000000",
       "/api/v1/notes?state=active&q=secret",
@@ -213,6 +216,8 @@ describe("offline reading in the service worker", () => {
       expect(apiKind(new Request(url(path)), ORIGIN), path).toBeNull();
     }
     expect(apiKind(new Request(url("/api/v1/notes"), { method: "POST" }), ORIGIN)).toBeNull();
+    // The session's secret is never kept either; the worker only stops waiting for it (below).
+    expect(apiKind(new Request(url("/api/v1/auth/session-key")), ORIGIN)).toBe("session-key");
     expect(apiKind(new Request("https://elsewhere.example/api/v1/notes"), ORIGIN)).toBeNull();
   });
 });
@@ -341,5 +346,190 @@ describe("the app's files in the service worker", () => {
     await dropOldShells(shell, t.deps);
 
     expect(await t.caches.keys()).toEqual([shellCache(shell)]);
+  });
+});
+
+/** A network that neither answers nor fails (a VPN or private DNS with no way out): requests wait until cancelled. */
+function hangingNetwork(deps: OfflineDeps) {
+  const sent: { request: Request; signal?: AbortSignal }[] = [];
+  deps.fetch = (request, init) => {
+    sent.push({ request, signal: init?.signal });
+    return new Promise<Response>((_, reject) =>
+      init?.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError"))),
+    );
+  };
+  return sent;
+}
+
+/** Whether a promise has settled after the pending microtasks ran. */
+async function settled(promise: Promise<unknown>): Promise<boolean> {
+  let done = false;
+  void promise.then(
+    () => (done = true),
+    () => (done = true),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  return done;
+}
+
+const navigation = (path: string) => {
+  const request = new Request(url(path));
+  Object.defineProperty(request, "mode", { value: "navigate" });
+  return request;
+};
+
+/** A response as the browser hands it to the worker; Node cannot build redirected or opaque ones itself. */
+function as(response: Response, props: { type?: ResponseType; redirected?: boolean; url?: string }): Response {
+  for (const [key, value] of Object.entries(props)) Object.defineProperty(response, key, { value });
+  return response;
+}
+
+describe("a server that cannot be reached in time", () => {
+  const shell: Shell = { version: "v2", files: ["/assets/index-abc.js", "/favicon.svg"] };
+  const page = () => new Response("<!doctype html><title>Maple Notes</title>", { headers: { "Content-Type": "text/html" } });
+  let t: ReturnType<typeof setUp>;
+
+  beforeEach(async () => {
+    t = setUp();
+    t.routes.set("GET /", page);
+    t.routes.set("GET /assets/index-abc.js", () => new Response("console.log(1)"));
+    t.routes.set("GET /favicon.svg", () => new Response("<svg/>"));
+    t.routes.set("GET /api/v1/auth/status", status({ user: user(), sessionPersistent: true }));
+    t.routes.set("GET /api/v1/notes?state=active", () => Response.json({ items: [{ id: "n1", content: "hello" }] }));
+    await saveShell(shell, t.deps);
+    await t.send("/api/v1/auth/status");
+    await t.send("/api/v1/notes?state=active");
+    vi.useFakeTimers();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("opens the saved page after NETWORK_WAIT_MS instead of waiting for ever, and cancels the request", async () => {
+    const sent = hangingNetwork(t.deps);
+    const opening = handleShell(navigation("/quick"), shell, t.deps);
+
+    await vi.advanceTimersByTimeAsync(NETWORK_WAIT_MS - 1);
+    expect(await settled(opening)).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    const response = await opening;
+    expect(await response.text()).toContain("<title>Maple Notes</title>");
+    expect(response.headers.get(OFFLINE_HEADER)).toBe("1");
+    expect(sent[0]?.signal?.aborted).toBe(true); // frees the connection for later requests
+  });
+
+  it("answers the saved status and notes after the wait", async () => {
+    hangingNetwork(t.deps);
+    const reading = t.send("/api/v1/notes?state=active");
+    await vi.advanceTimersByTimeAsync(NETWORK_WAIT_MS);
+
+    const response = await reading;
+    expect(await response.json()).toEqual({ items: [{ id: "n1", content: "hello" }] });
+    expect(response.headers.get(OFFLINE_HEADER)).toBe("1");
+  });
+
+  it("after one request ran out of time, answers the next ones from saved copies at once, then tries the server again", async () => {
+    const sent = hangingNetwork(t.deps);
+    const opening = handleShell(navigation("/"), shell, t.deps);
+    await vi.advanceTimersByTimeAsync(NETWORK_WAIT_MS);
+    await opening;
+
+    // Starting the app reads the status and the notes: neither waits again.
+    const statusNow = t.send("/api/v1/auth/status");
+    const notesNow = t.send("/api/v1/notes?state=active");
+    expect(await settled(statusNow)).toBe(true);
+    expect(await settled(notesNow)).toBe(true);
+    expect((await statusNow).headers.get(OFFLINE_HEADER)).toBe("1");
+    expect(sent).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(UNREACHABLE_MS);
+    void t.send("/api/v1/notes?state=active");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toHaveLength(2); // the server gets another chance
+  });
+
+  it("keeps waiting for the network when it has nothing saved for the request", async () => {
+    let answer!: (response: Response) => void;
+    t.deps.fetch = () => new Promise<Response>((resolve) => (answer = resolve));
+    const reading = t.send("/api/v1/notes?state=archived");
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await settled(reading)).toBe(false);
+    answer(Response.json({ items: [] }));
+
+    expect(await (await reading).json()).toEqual({ items: [] });
+  });
+
+  it("uses the server's answer when it comes in time, and saves it", async () => {
+    t.routes.set("GET /api/v1/notes?state=active", () => Response.json({ items: [{ id: "n2", content: "newer" }] }));
+    const online = await t.send("/api/v1/notes?state=active");
+    expect(online.headers.get(OFFLINE_HEADER)).toBeNull();
+
+    t.state.online = false;
+    expect(await (await t.send("/api/v1/notes?state=active")).json()).toEqual({ items: [{ id: "n2", content: "newer" }] });
+  });
+
+  it("fails the session's secret after the wait, so an end-to-end account reaches the unlock screen, and keeps nothing", async () => {
+    t.routes.set("GET /api/v1/auth/session-key", () => Response.json({ key: "c2VjcmV0" }));
+    await t.send("/api/v1/auth/session-key");
+    expect(t.saved()).not.toContain("/api/v1/auth/session-key");
+
+    hangingNetwork(t.deps);
+    const asking = t.send("/api/v1/auth/session-key");
+    await vi.advanceTimersByTimeAsync(NETWORK_WAIT_MS);
+
+    expect((await asking).type).toBe("error");
+    expect(t.saved()).not.toContain("/api/v1/auth/session-key");
+  });
+
+  it.each([502, 503, 504, 520, 522, 524, 530])("answers from saved copies when a proxy answers %i, and keeps the copies", async (code) => {
+    const failure = () => new Response("<h1>Error 1033</h1>", { status: code, headers: { "Content-Type": "text/html" } });
+    t.routes.set("GET /", failure);
+    t.routes.set("GET /api/v1/notes?state=active", failure);
+
+    const opened = await handleShell(navigation("/"), shell, t.deps);
+    const notes = await t.send("/api/v1/notes?state=active");
+
+    expect(await opened.text()).toContain("<title>Maple Notes</title>");
+    expect(opened.headers.get(OFFLINE_HEADER)).toBe("1");
+    expect(await notes.json()).toEqual({ items: [{ id: "n1", content: "hello" }] });
+    expect(notes.headers.get(OFFLINE_HEADER)).toBe("1");
+    t.state.online = false;
+    expect(await (await handleShell(navigation("/"), shell, t.deps)).text()).toContain("<title>Maple Notes</title>");
+  });
+
+  it("passes a proxy's error on when it has nothing saved for the request", async () => {
+    t.routes.set("GET /api/v1/notes?state=archived", () => new Response("tunnel down", { status: 530 }));
+    expect((await t.send("/api/v1/notes?state=archived")).status).toBe(530);
+    expect(t.saved()).not.toContain("/api/v1/notes?state=archived");
+  });
+
+  it("answers from saved copies when it is sent to a sign-in page elsewhere (Cloudflare Access), and keeps the copies", async () => {
+    t.routes.set("GET /settings", () => as(new Response(null, { status: 200 }), { type: "opaqueredirect" }));
+    t.routes.set("GET /api/v1/notes?state=active", () =>
+      as(new Response("<form>Sign in</form>", { headers: { "Content-Type": "text/html" } }), {
+        redirected: true,
+        url: "https://team.cloudflareaccess.com/cdn-cgi/access/login",
+      }),
+    );
+
+    const opened = await handleShell(navigation("/settings"), shell, t.deps);
+    const notes = await t.send("/api/v1/notes?state=active");
+
+    expect(await opened.text()).toContain("<title>Maple Notes</title>");
+    expect(opened.headers.get(OFFLINE_HEADER)).toBe("1");
+    expect(await notes.json()).toEqual({ items: [{ id: "n1", content: "hello" }] });
+    t.state.online = false;
+    expect(await (await t.send("/api/v1/notes?state=active")).json()).toEqual({ items: [{ id: "n1", content: "hello" }] });
+  });
+
+  it("still deletes the saved copies on a real 401", async () => {
+    t.routes.set("GET /api/v1/notes?state=active", () => new Response(null, { status: 401 }));
+    expect((await t.send("/api/v1/notes?state=active")).status).toBe(401);
+    expect(t.saved()).toEqual([]);
+  });
+
+  it("leaves a page opened with the online flag to the server, so an expired sign-in page can be renewed", () => {
+    expect(isShellRequest(navigation(`/?${ONLINE_PARAM}=1`), ORIGIN, shell)).toBe(false);
+    expect(isShellRequest(navigation("/settings?tab=1"), ORIGIN, shell)).toBe(true);
   });
 });

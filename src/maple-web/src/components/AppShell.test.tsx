@@ -1,9 +1,10 @@
 import "fake-indexeddb/auto";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../lib/api";
+import { noteApiResponse } from "../lib/offline";
 import { forgetPendingChanges, keepNewNote, setOutboxOwner } from "../lib/outbox";
 import { DEFAULT_PREFERENCES } from "../lib/preferences";
 import { queryKeys } from "../lib/queries";
@@ -107,6 +108,18 @@ describe("AppShell", () => {
     onLine.mockReturnValue(true);
     renderShell({});
     expect(screen.queryByText(/you are offline/i)).not.toBeInTheDocument();
+  });
+
+  it("offers to sign in again past the saved copy when the device is online but the server did not answer", () => {
+    vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(true);
+    noteApiResponse(new Response(null, { headers: { "X-Maple-Offline": "1" } }));
+    window.history.replaceState(null, "", "/todo");
+    renderShell({});
+
+    expect(screen.getByText(/your server did not answer/i)).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Sign in again" });
+    expect(link).toHaveAttribute("href", "/todo?maple-online=1");
+    act(() => noteApiResponse(new Response(null)));
   });
 
   it("shows today's date in the title bar instead of a connection badge", () => {

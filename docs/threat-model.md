@@ -157,6 +157,9 @@ A lost or stolen phone or laptop, or a shared computer.
     ([architecture.md](architecture.md#writing-offline)): in plain text for accounts that are off or encrypted at
     rest, encrypted for the note for end-to-end accounts. Signing out deletes them too, after asking.
   - A session without "keep me signed in", the right choice on a shared computer, keeps nothing.
+  - The saved copies also answer when the server is slow (over 3.5 s) or a proxy answers with an error or a redirect
+    elsewhere. Those answers are never kept, and a real 401 still deletes the copies; someone who can make the server
+    unreachable can keep a device on its saved copies, which it holds anyway.
 - **Left behind:**
   - Files viewed before an account switched to end-to-end encryption can remain in the browser's HTTP cache, in
     plain form, until the browser evicts them. After the switch, files arrive encrypted and are decrypted on demand

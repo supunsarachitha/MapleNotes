@@ -289,7 +289,14 @@ connection.
   an administrator chose up to 400 in Settings → Administration) must sign in again when it is back. The saved copies
   are deleted then; changes not saved yet are kept and saved after you sign in.
 - Signing out deletes the saved copies, and any changes not saved yet (the app asks first). A session without **Keep me
-  signed in** saves nothing, so use that on a shared computer.`,
+  signed in** saves nothing, so use that on a shared computer.
+- The app waits a few seconds for your server, then opens the saved copies. That also covers a phone whose network
+  neither works nor fails (a VPN or private DNS app that stays on in airplane mode, or Wi-Fi without internet), and a
+  server whose proxy answers with an error page or its own sign-in page. If nothing is saved and the server does not
+  answer, the app says it cannot reach its server, with **Try again**.
+- If your server is behind a sign-in page (such as Cloudflare Access) and the app shows saved copies although your
+  device is online, that sign-in may have expired: tap **Sign in again** in the note at the top to open the app from
+  the server and sign in there.`,
   },
   {
     id: "features",

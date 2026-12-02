@@ -5,10 +5,12 @@ import { App } from "./App";
 import { ToastProvider } from "./components/Toaster";
 import { ApiError } from "./lib/api";
 import { applySavedAppearance } from "./lib/appearance";
+import { dropOnlineParam } from "./lib/offline";
 import { queryKeys } from "./lib/queries";
 import "./index.css";
 
 applySavedAppearance(); // before the first paint, so the page never flashes in the wrong theme
+dropOnlineParam(); // "Sign in again" opened this page past the service worker; later reloads go through it again
 
 // When the session ends (expired, signed out elsewhere, password changed on another device), any API call returns
 // 401. Re-checking the sign-in status then shows the sign-in screen instead of a broken page.

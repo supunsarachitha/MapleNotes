@@ -7,7 +7,9 @@
 //   them (still encrypted for end-to-end accounts), and for end-to-end accounts what unlocking needs (the password
 //   settings and the wrapped key), so the password still opens the notes offline.
 //
-// Reads always go to the server first; a saved copy is used only when the request fails. Copies are kept only while
+// Reads always go to the server first; a saved copy is used when the request fails, takes longer than NETWORK_WAIT_MS
+// (a network that neither answers nor fails: a VPN or private DNS with no way out, Wi-Fi without internet), or a proxy
+// answers for the server (a tunnel's 5xx page, a redirect to a sign-in page elsewhere). Copies are kept only while
 // the server says the session was started with "keep me signed in", and only for that account: a status without it,
 // another account, a change of encryption mode, a 401 or a sign-out deletes them all. Kept free of worker globals so
 // tests can drive it.
@@ -21,6 +23,23 @@ export const OFFLINE_HEADER = "X-Maple-Offline";
 /** Most saved reads; the oldest go first. */
 export const MAX_SAVED_READS = 300;
 
+/** How long a request that has a saved copy may take before the saved copy answers instead. */
+export const NETWORK_WAIT_MS = 3_500;
+
+/**
+ * After a request ran out of time, how long requests that have a saved copy are answered from it straight away. Each
+ * would otherwise wait NETWORK_WAIT_MS in turn, and starting the app makes several in a row. Afterwards the next
+ * request tries the server again, so its answers return by themselves once it can be reached.
+ */
+export const UNREACHABLE_MS = 15_000;
+
+/**
+ * Added to a page address to open it from the server, past this worker ("Sign in again" in the offline notice): a
+ * sign-in page in front of the server (Cloudflare Access) that has expired can then be renewed, as its redirect would
+ * otherwise be answered with the saved app. The page removes it from the address again (lib/offline.ts).
+ */
+export const ONLINE_PARAM = "maple-online";
+
 const OWNER_KEY = "/__maple-offline/owner";
 const PRELOGIN_KEY = "/__maple-offline/prelogin";
 const STATUS_KEY = "/api/v1/auth/status";
@@ -29,13 +48,65 @@ const STATUS_KEY = "/api/v1/auth/status";
 const SAVED_READS = ["/api/v1/notes", "/api/v1/tags", "/api/v1/labels", "/api/v1/account/e2ee", "/api/v1/account/encryption"];
 
 /** Requests after which nothing may stay on the device. */
+/** The session's secret: never kept, but failed at once while the server cannot be reached (end-to-end start-up). */
+const SESSION_KEY = "/api/v1/auth/session-key";
+
 const SIGN_OUTS = ["POST /api/v1/auth/logout", "POST /api/v1/auth/sign-out-everywhere", "DELETE /api/v1/account"];
 
 export interface OfflineDeps {
   /** The app's origin, which relative paths resolve against. */
   origin: string;
   caches: Pick<CacheStorage, "open" | "delete" | "keys">;
-  fetch: (request: Request) => Promise<Response>;
+  fetch: (request: Request, init?: { signal?: AbortSignal }) => Promise<Response>;
+  /** Until when (`Date.now()`) the server counts as unreachable, after a request ran out of time. */
+  reach?: { unreachableUntil: number };
+}
+
+/**
+ * Answers from a proxy rather than the app's server: bad gateway, unavailable, gateway timeout, Cloudflare's 520-530
+ * (530 = tunnel down), or a redirect away from the app (a sign-in page such as Cloudflare Access). Navigations see
+ * every redirect as opaque; the app's server never redirects a page, so any redirect there is a proxy's.
+ */
+export function isProxyFailure(response: Response, origin: string): boolean {
+  const { status } = response;
+  if (status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 530)) return true;
+  if (response.type === "opaqueredirect") return true;
+  return response.redirected && response.url !== "" && new URL(response.url).origin !== origin;
+}
+
+/**
+ * The network's answer to `request`, or null when the saved copy should answer instead. With no saved copy
+ * (`hasSaved` false) it waits as long as the network takes and passes on whatever comes back, as before. With one, it
+ * gives up after NETWORK_WAIT_MS (and cancels the request, which frees its connection), also when a proxy answered
+ * for the server, and straight away while a recent request ran out of time.
+ */
+async function fromNetwork(request: Request, deps: OfflineDeps, hasSaved: boolean): Promise<Response | null> {
+  if (!hasSaved) {
+    try {
+      return await deps.fetch(request);
+    } catch {
+      return null;
+    }
+  }
+  if (deps.reach && Date.now() < deps.reach.unreachableUntil) return null;
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), NETWORK_WAIT_MS);
+  });
+  try {
+    const answer = await Promise.race([deps.fetch(request, { signal: controller.signal }), late]);
+    if (answer === "late") {
+      controller.abort();
+      if (deps.reach) deps.reach.unreachableUntil = Date.now() + UNREACHABLE_MS;
+      return null;
+    }
+    return isProxyFailure(answer, deps.origin) ? null : answer;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The account the saved reads belong to. */
@@ -45,7 +116,7 @@ interface Owner {
   mode: string;
 }
 
-type ApiKind = "status" | "read" | "prelogin" | "sign-out";
+type ApiKind = "status" | "read" | "prelogin" | "sign-out" | "session-key";
 
 /** What the worker does with a request to the API, or null to leave it alone. */
 export function apiKind(request: Request, origin: string): ApiKind | null {
@@ -56,6 +127,7 @@ export function apiKind(request: Request, origin: string): ApiKind | null {
   if (request.method === "POST" && path === "/api/v1/auth/prelogin") return "prelogin";
   if (request.method !== "GET") return null;
   if (path === "/api/v1/auth/status") return "status";
+  if (path === SESSION_KEY) return "session-key";
   // Searches are left out: each one is a new address, and they would push out the lists that were read.
   if (url.searchParams.has("q")) return null;
   return SAVED_READS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`)) ? "read" : null;
@@ -103,13 +175,9 @@ async function save(deps: OfflineDeps, owner: Owner, key: string, response: Resp
 async function handleStatus(request: Request, deps: OfflineDeps): Promise<Response> {
   const cache = await deps.caches.open(DATA_CACHE);
   const owner = await readOwner(cache);
-  let response: Response;
-  try {
-    response = await deps.fetch(request);
-  } catch {
-    const saved = owner ? await cache.match(STATUS_KEY) : undefined;
-    return saved ? fromSaved(saved) : Response.error();
-  }
+  const saved = owner ? await cache.match(STATUS_KEY) : undefined;
+  const response = await fromNetwork(request, deps, saved !== undefined);
+  if (!response) return saved ? fromSaved(saved) : Response.error();
   if (!response.ok) return response;
 
   let status: { user?: { id?: string; username?: string; encryptionMode?: string } | null; sessionPersistent?: boolean };
@@ -138,13 +206,9 @@ async function handleStatus(request: Request, deps: OfflineDeps): Promise<Respon
 async function handleRead(request: Request, deps: OfflineDeps): Promise<Response> {
   const cache = await deps.caches.open(DATA_CACHE);
   const owner = await readOwner(cache);
-  let response: Response;
-  try {
-    response = await deps.fetch(request);
-  } catch {
-    const saved = owner ? await cache.match(request.url) : undefined;
-    return saved ? fromSaved(saved) : Response.error();
-  }
+  const saved = owner ? await cache.match(request.url) : undefined;
+  const response = await fromNetwork(request, deps, saved !== undefined);
+  if (!response) return saved ? fromSaved(saved) : Response.error();
   if (response.status === 401) {
     await forgetSavedReads(deps); // the session has ended
   } else if (response.ok && owner) {
@@ -164,13 +228,9 @@ async function handlePrelogin(request: Request, deps: OfflineDeps): Promise<Resp
     // not JSON: the server answers it
   }
   const forOwner = owner !== null && username.trim().toUpperCase() === owner.username.toUpperCase();
-  let response: Response;
-  try {
-    response = await deps.fetch(request);
-  } catch {
-    const saved = forOwner ? await cache.match(PRELOGIN_KEY) : undefined;
-    return saved ? fromSaved(saved) : Response.error();
-  }
+  const saved = forOwner ? await cache.match(PRELOGIN_KEY) : undefined;
+  const response = await fromNetwork(request, deps, saved !== undefined);
+  if (!response) return saved ? fromSaved(saved) : Response.error();
   if (response.ok && forOwner) await save(deps, owner, PRELOGIN_KEY, response.clone());
   return response;
 }
@@ -184,6 +244,10 @@ export async function handleApi(request: Request, kind: ApiKind, deps: OfflineDe
       return handleRead(request, deps);
     case "prelogin":
       return handlePrelogin(request, deps);
+    case "session-key":
+      // Nothing is kept; failing is the fallback, since the unlock screen works offline. Without this, an end-to-end
+      // account would wait on a network that never answers instead of reaching it.
+      return (await fromNetwork(request, deps, true)) ?? Response.error();
     case "sign-out":
       // Deleted first, whether or not the server is reached: the person asked for nothing to stay here.
       await forgetSavedReads(deps);
@@ -248,7 +312,7 @@ export async function dropOldShells(shell: Shell, deps: OfflineDeps): Promise<vo
 export function isShellRequest(request: Request, origin: string, shell: Shell): boolean {
   const url = new URL(request.url);
   if (url.origin !== origin || request.method !== "GET" || shell.files.length === 0) return false;
-  if (request.mode === "navigate") return !/^\/(api|e2ee)\//.test(url.pathname);
+  if (request.mode === "navigate") return !/^\/(api|e2ee)\//.test(url.pathname) && !url.searchParams.has(ONLINE_PARAM);
   return shell.files.includes(url.pathname);
 }
 
@@ -264,25 +328,21 @@ async function isOwnPage(page: Response, shell: Shell): Promise<boolean> {
 
 /**
  * The app's files: fingerprinted files under /assets never change, so the saved copy is used; the page and the other
- * files (whose names stay the same across versions) come from the server when it answers, and are saved again.
+ * files (whose names stay the same across versions) come from the server when it answers in time (`fromNetwork`), and
+ * are saved again. Error pages and redirects are never saved (`response.ok`, `redirected`).
  */
 export async function handleShell(request: Request, shell: Shell, deps: OfflineDeps): Promise<Response> {
   const cache = await deps.caches.open(shellCache(shell));
   const url = new URL(request.url);
   const key = request.mode === "navigate" ? "/" : url.pathname;
-  if (key.startsWith("/assets/")) {
-    const saved = await cache.match(key);
-    if (saved) return saved;
+  const saved = await cache.match(key);
+  if (saved && key.startsWith("/assets/")) return saved;
+  const response = await fromNetwork(request, deps, saved !== undefined);
+  if (!response) return saved ? fromSaved(saved) : Response.error();
+  // Any route of the app gets the same page, so one copy serves them all; only a real page is kept.
+  const isPage = request.mode !== "navigate" || (response.headers.get("Content-Type") ?? "").startsWith("text/html");
+  if (response.ok && isPage && !response.redirected && (request.mode !== "navigate" || (await isOwnPage(response.clone(), shell)))) {
+    await cache.put(key, response.clone());
   }
-  try {
-    const response = await deps.fetch(request);
-    // Any route of the app gets the same page, so one copy serves them all; only a real page is kept.
-    const isPage = request.mode !== "navigate" || (response.headers.get("Content-Type") ?? "").startsWith("text/html");
-    if (response.ok && isPage && !response.redirected && (request.mode !== "navigate" || (await isOwnPage(response.clone(), shell)))) {
-      await cache.put(key, response.clone());
-    }
-    return response;
-  } catch {
-    return (await cache.match(key)) ?? Response.error();
-  }
+  return response;
 }
