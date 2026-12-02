@@ -115,12 +115,22 @@ async function readProblem(response: Response): Promise<ProblemDetails> {
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
+/** How long the app waits for the session's secret before it shows the unlock screen instead (lib/e2ee.ts). */
+export const SESSION_KEY_WAIT_MS = 5_000;
+
 /**
  * Sends a JSON request. A request refused because the session must confirm it is its owner (403
  * `confirmation_required`) asks the person once (lib/confirmation.ts) and is repeated after they confirm; pass
  * `askConfirmation = false` where the caller handles that itself.
  */
-export async function request<T>(method: Method, path: string, body?: unknown, retry = true, askConfirmation = true): Promise<T> {
+export async function request<T>(
+  method: Method,
+  path: string,
+  body?: unknown,
+  retry = true,
+  askConfirmation = true,
+  timeoutMs?: number,
+): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   const raw = body instanceof Blob; // sent as it is, with its own type (an image, for example)
   if (body !== undefined) headers["Content-Type"] = raw ? body.type : "application/json";
@@ -134,6 +144,10 @@ export async function request<T>(method: Method, path: string, body?: unknown, r
     }
   }
 
+  // With `timeoutMs`, a request that has not been answered by then is cancelled and fails as unreachable: a network
+  // that neither answers nor fails would otherwise keep the caller waiting for ever.
+  const controller = timeoutMs === undefined ? undefined : new AbortController();
+  const timer = controller && setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
   try {
     response = await fetch(path, {
@@ -141,9 +155,12 @@ export async function request<T>(method: Method, path: string, body?: unknown, r
       headers,
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
       credentials: "same-origin",
+      ...(controller ? { signal: controller.signal } : {}),
     });
   } catch {
     throw new ApiError(0, { title: "Cannot reach the server. Check your connection and try again." });
+  } finally {
+    clearTimeout(timer);
   }
   noteApiResponse(response);
 
@@ -315,7 +332,8 @@ export const api = {
     request<void>("PUT", "/api/v1/auth/password", body),
 
   /** This session's secret (see crypto/keystore.ts). */
-  sessionKey: () => request<{ key: string }>("GET", "/api/v1/auth/session-key"),
+  /** Given up after SESSION_KEY_WAIT_MS, so an end-to-end account reaches the unlock screen on a hanging network. */
+  sessionKey: () => request<{ key: string }>("GET", "/api/v1/auth/session-key", undefined, true, true, SESSION_KEY_WAIT_MS),
 
   /** The account's signed-in browsers and devices, most recently used first. */
   sessions: () => request<SignedInSession[]>("GET", "/api/v1/auth/sessions"),

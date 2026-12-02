@@ -1,0 +1,32 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { dropOnlineParam, noteApiResponse, ONLINE_PARAM, onlineAddress, serverUnreachable } from "./offline";
+
+const saved = () => new Response(null, { headers: { "X-Maple-Offline": "1" } });
+
+describe("opening the app past the service worker (Sign in again)", () => {
+  afterEach(() => {
+    noteApiResponse(new Response(null));
+    vi.restoreAllMocks();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("adds the online flag to the current address, keeping its search and hash", () => {
+    expect(onlineAddress({ pathname: "/settings/notes", search: "?tab=2", hash: "#setting-x" })).toBe(
+      `/settings/notes?tab=2&${ONLINE_PARAM}=1#setting-x`,
+    );
+  });
+
+  it("removes the flag once the page has opened, so later reloads go through the worker", () => {
+    window.history.replaceState(null, "", `/todo?${ONLINE_PARAM}=1#top`);
+    dropOnlineParam();
+    expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe("/todo#top");
+  });
+
+  it("tells a server that does not answer apart from a device without a connection", () => {
+    noteApiResponse(saved());
+    expect(serverUnreachable()).toBe(true);
+
+    vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
+    expect(serverUnreachable()).toBe(false); // the device is offline: signing in elsewhere cannot help
+  });
+});

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AppShell } from "./components/AppShell";
 import { BrandMark } from "./components/BrandMark";
 import { ConfirmationPrompt } from "./components/ConfirmIdentityDialog";
@@ -108,6 +108,26 @@ function InsecureConnection() {
   );
 }
 
+/**
+ * How long the app may wait at start (the sign-in status, an end-to-end key) before it says it cannot reach the
+ * server: a network that neither answers nor fails would otherwise leave a spinner that looks like a launch screen.
+ */
+export const STARTUP_WAIT_MS = 8_000;
+
+/** True once `waiting` has stayed true for `ms`; false again as soon as it stops. */
+function useWaitedLong(waiting: boolean, ms: number): boolean {
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    if (!waiting) {
+      setLong(false);
+      return;
+    }
+    const timer = setTimeout(() => setLong(true), ms);
+    return () => clearTimeout(timer);
+  }, [waiting, ms]);
+  return waiting && long;
+}
+
 /** Shown when the app opens without a connection and has nothing saved to show. */
 function CannotReachServer({ offline, onRetry }: { offline: boolean; onRetry: () => void }) {
   const { appName } = useBranding();
@@ -120,10 +140,23 @@ function CannotReachServer({ offline, onRetry }: { offline: boolean; onRetry: ()
           in”.
         </p>
       )}
-      <Button variant="secondary" onClick={onRetry}>
+      <Button variant="secondary" className="h-11 min-w-32" onClick={onRetry}>
         Try again
       </Button>
     </>
+  );
+}
+
+/** The start-up spinner, which turns into CannotReachServer when the start takes longer than STARTUP_WAIT_MS. */
+function Starting({ waitedLong, offline }: { waitedLong: boolean; offline: boolean }) {
+  return (
+    <FullScreen>
+      {waitedLong ? (
+        <CannotReachServer offline={offline} onRetry={() => window.location.reload()} />
+      ) : (
+        <Spinner className="size-6 text-maple-600" />
+      )}
+    </FullScreen>
   );
 }
 
@@ -143,6 +176,7 @@ export function App() {
   const signedOut = status.data !== undefined && !status.data.user;
   const client = useQueryClient();
   const offline = useOffline();
+  const waitedLong = useWaitedLong(status.isPending || (user !== null && keys.status === "checking"), STARTUP_WAIT_MS);
 
   // The mode this browser encrypts for: the server's word is not enough to leave end-to-end mode (lib/modeRecord.ts).
   const trusted = useTrustedMode(user, keys);
@@ -200,11 +234,7 @@ export function App() {
   }
 
   if (status.isPending) {
-    return (
-      <FullScreen>
-        <Spinner className="size-6 text-maple-600" />
-      </FullScreen>
-    );
+    return <Starting waitedLong={waitedLong} offline={offline} />;
   }
 
   if (status.isError) {
@@ -237,11 +267,7 @@ export function App() {
   }
 
   if (keys.status === "checking") {
-    return (
-      <FullScreen>
-        <Spinner className="size-6 text-maple-600" />
-      </FullScreen>
-    );
+    return <Starting waitedLong={waitedLong} offline={offline} />;
   }
 
   if (keys.status === "locked") {

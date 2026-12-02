@@ -96,7 +96,10 @@ export const e2ee = {
   /** Restores the key this browser saved during the current session; null when there is none. */
   async restore(userId: string): Promise<DataKeys | null> {
     if (unlocked?.userId === userId) return unlocked.keys;
-    const keys = await loadLocalKey(userId, await sessionKey()).catch(() => null);
+    // Without the session's secret (offline, or no answer within SESSION_KEY_WAIT_MS) the password is needed.
+    const secret = await sessionKey().catch(() => null);
+    if (!secret) return null;
+    const keys = await loadLocalKey(userId, secret).catch(() => null);
     if (keys) publish({ userId, keys });
     return keys;
   },
