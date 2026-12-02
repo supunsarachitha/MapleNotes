@@ -23,9 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or Wi-Fi without internet, the installed app stayed on its launch screen (end-to-end accounts on the logo and a
   spinner), because the offline copy was used only when a request failed. Requests now wait at most 3.5 s before the
   saved copy answers, later ones in the same start do not wait again, end-to-end accounts reach the unlock screen (and
-  the password unlocks there, also behind a proxy's error page), and a start that still gets no answer says the server cannot be reached, with Try again, after 8 s. A proxy's error page
-  (502-504, Cloudflare 520-530) or a redirect to its sign-in page (Cloudflare Access) also opens the saved copy; the
-  offline note then offers **Sign in again** to renew an expired Access session (#201).
+  the password unlocks there, also behind a proxy's error page), and a start that still gets no answer says the server
+  cannot be reached, with Try again, after 8 s. A proxy's error page (502-504, Cloudflare 520-530) or a redirect to its
+  sign-in page (Cloudflare Access) also opens the saved copy; the offline note then offers **Sign in again** to renew an
+  expired Access session (#201).
 
 ## [1.29.0] - 2026-11-23
 
