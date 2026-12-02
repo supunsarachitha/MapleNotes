@@ -92,16 +92,34 @@ export const ENROLMENT_REQUIRED_EVENT = "maple:second-factor-required";
 // the signed-in user, so a new one is fetched after signing in or out.
 let antiforgery: { token: string; header: string } | null = null;
 
-export async function refreshAntiforgeryToken(): Promise<{ token: string; header: string }> {
-  const response = await fetch("/api/v1/auth/antiforgery", { credentials: "same-origin" });
-  if (!response.ok) throw new ApiError(response.status, await readProblem(response));
-  const body = (await response.json()) as { token: string; headerName: string };
-  antiforgery = { token: body.token, header: body.headerName };
-  return antiforgery;
+/**
+ * How long a JSON request waits for an antiforgery token before it is sent without one. Offline on a network that
+ * neither answers nor fails, the token never comes, and unlocking (prelogin, answered by the service worker from its
+ * saved copy) would wait for ever. A server that is reached refuses the request without a token, and `request`
+ * fetches one then (with no time limit) and retries.
+ */
+export const TOKEN_WAIT_MS = 5_000;
+
+/** Fetches a new antiforgery token; with `timeoutMs`, gives up (an AbortError) when no answer came by then. */
+export async function refreshAntiforgeryToken(timeoutMs?: number): Promise<{ token: string; header: string }> {
+  const controller = timeoutMs === undefined ? undefined : new AbortController();
+  const timer = controller && setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch("/api/v1/auth/antiforgery", {
+      credentials: "same-origin",
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    if (!response.ok) throw new ApiError(response.status, await readProblem(response));
+    const body = (await response.json()) as { token: string; headerName: string };
+    antiforgery = { token: body.token, header: body.headerName };
+    return antiforgery;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-export async function antiforgeryHeaders(): Promise<Record<string, string>> {
-  const current = antiforgery ?? (await refreshAntiforgeryToken());
+export async function antiforgeryHeaders(timeoutMs?: number): Promise<Record<string, string>> {
+  const current = antiforgery ?? (await refreshAntiforgeryToken(timeoutMs));
   return { [current.header]: current.token };
 }
 
@@ -136,11 +154,13 @@ export async function request<T>(
   if (body !== undefined) headers["Content-Type"] = raw ? body.type : "application/json";
   if (method !== "GET") {
     try {
-      Object.assign(headers, await antiforgeryHeaders());
+      Object.assign(headers, await antiforgeryHeaders(TOKEN_WAIT_MS));
     } catch (error) {
-      // Offline, the token cannot be fetched, but the service worker may still answer from a saved copy (the password
-      // settings for unlocking). A server that is reached refuses the request without one, and the retry below fetches it.
-      if (!(error instanceof TypeError)) throw error;
+      // Offline (the fetch failed, or got no answer within TOKEN_WAIT_MS), the token cannot be fetched, but the service
+      // worker may still answer from a saved copy (the password settings for unlocking). A server that is reached
+      // refuses the request without one, and the retry below fetches it.
+      const unanswered = error instanceof DOMException && error.name === "AbortError";
+      if (!(error instanceof TypeError) && !unanswered) throw error;
     }
   }
 
