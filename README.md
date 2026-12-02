@@ -124,7 +124,9 @@
 - **Read and write offline.** On a device where you stay signed in, the app opens without a connection and shows the
   notes you read recently, still encrypted on the device for end-to-end accounts. New notes and edits made offline are
   kept on the device and saved when the server can be reached again; an edit never overwrites a newer one made
-  elsewhere, it is saved as a separate note instead. Signing out deletes them.
+  elsewhere, it is saved as a separate note instead. Signing out deletes them. It also opens offline on a network that
+  hangs (a VPN or private DNS left on, Wi-Fi without internet) and when a proxy such as Cloudflare answers with an
+  error or its sign-in page.
 - **Appearance.** Light or dark (or follow your device), seven accent colours, the size of note text, the side menu's
   order (drag or arrows) and text size, the first day of the week, and the time zone (each device's own, or one for
   all), chosen in Settings and applied on every device.

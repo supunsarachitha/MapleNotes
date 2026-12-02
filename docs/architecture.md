@@ -550,9 +550,28 @@ things in the browser's Cache Storage for when the server cannot be reached:
   reads are kept, the least recently read going first. Searches, files, the session's secret, link previews and
   administration are never kept.
 
-Reads still go to the server first; the saved copy answers only when the request fails, marked with
+Reads still go to the server first; the saved copy answers when the request fails, marked with
 `X-Maple-Offline: 1`, and the app then shows a notice that it is offline. The worker never answers writes; how the app
 keeps them is below.
+
+A network that neither answers nor fails (an always-on VPN or private DNS with no way out, Wi-Fi without internet)
+would otherwise keep every request waiting, and the installed app on its launch screen. So a request that has a saved
+copy (a page, the app's other unfingerprinted files, the status, a saved read, the password settings) waits at most
+`NETWORK_WAIT_MS` (3.5 s); then the worker cancels it, freeing its connection, and answers from the copy. After such a
+timeout the server counts as unreachable for `UNREACHABLE_MS` (15 s): requests with a saved copy are answered from it
+at once rather than each waiting in turn, which keeps a cold start to one wait; the next request after that tries the
+server again. A request with no saved copy keeps waiting for the network as before. The session's secret
+(`GET /api/v1/auth/session-key`) is never kept but fails after the same wait (and the page gives up after 5 s on its
+own), so an end-to-end account reaches the unlock screen. The page itself shows "cannot reach its server" with Try
+again when its start (the status, the key check) takes longer than 8 s, instead of a spinner.
+
+A proxy can answer for a server it cannot reach: 502, 503, 504, Cloudflare's 520-530 (530 when the tunnel is down), or
+a redirect away from the app (Cloudflare Access's sign-in page; navigations see any redirect as opaque, and the server
+never redirects a page). When a saved copy exists those answers count as unreachable and the copy answers; without
+one they are passed on. They are never saved, and a real 401 still deletes the saved reads. Because an expired Access
+session then looks like being offline, the offline notice offers **Sign in again** whenever the device itself is
+online: it opens the current page with `?maple-online=1`, a navigation the worker leaves to the network, so the proxy's
+sign-in page shows; the page removes the flag from its address once it opens.
 
 The worker decides what to keep from the sign-in status it passes on. It keeps copies only when the status shows a
 signed-in account whose session was started with "keep me signed in" (`sessionPersistent`), and records that account,
