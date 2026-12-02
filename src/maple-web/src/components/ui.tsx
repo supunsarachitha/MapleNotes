@@ -1,4 +1,5 @@
 import { useId, type ComponentProps, type ReactNode } from "react";
+import { settingAnchor } from "../lib/settingsSearch";
 
 /** Joins class names, skipping falsy values. */
 export function cn(...classes: Array<string | false | null | undefined>): string {
@@ -160,9 +161,10 @@ export function Spinner({ className }: { className?: string }) {
   );
 }
 
-export function Card({ className, children }: { className?: string; children: ReactNode }) {
+export function Card({ id, className, children }: { id?: string; className?: string; children: ReactNode }) {
   return (
     <section
+      id={id}
       className={cn(
         "rounded-2xl border border-stone-200 bg-white shadow-sm dark:border-stone-800 dark:bg-stone-900",
         className,
@@ -174,9 +176,10 @@ export function Card({ className, children }: { className?: string; children: Re
 }
 
 /** A settings card: a heading, an optional description and its controls. */
-export function Section({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
+/** A settings card; its id (from the title unless given) is where Settings search scrolls to. */
+export function Section({ id, title, description, children }: { id?: string; title: string; description?: ReactNode; children: ReactNode }) {
   return (
-    <Card className="p-5">
+    <Card id={id ?? settingAnchor(title)} className="p-5">
       <h2 className="text-base font-semibold">{title}</h2>
       {description && <p className="mt-1 text-sm text-stone-600 dark:text-stone-300">{description}</p>}
       <div className="mt-4">{children}</div>

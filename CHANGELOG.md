@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Zoom in the image viewer:** pinch a picture, or double-tap the part you want to see (up to 4x), and drag to look
   around. Double-tap again to go back to normal size; swiping to the next picture works at normal size, and each
   picture opens unzoomed (#197).
+- **Search settings:** a search box at the top of the Settings list finds a single setting by its name or a related
+  word (dark, 2FA, passkey, export, currency, week start…), as well as whole sections. Choosing a result opens the
+  section, scrolls to the setting and highlights it for a moment. Only the sections your account sees are searched
+  (#199).
 
 ### Fixed
 

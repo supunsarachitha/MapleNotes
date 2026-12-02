@@ -62,7 +62,8 @@
   every device at once.
   Turning a feature off hides it and deletes nothing. Settings is organised in sections (Account, Appearance, Side
   menu, Writing, Notes & files, Budgets (while Budgets is on), Labels, Backup & data, Privacy & security, and Administration for administrators), each
-  with its own address.
+  with its own address. **Search settings** at the top of the list finds a setting by its name or a related word (dark,
+  2FA, export, currency), opens its section and highlights it.
 - **Markdown and tags.** GitHub-flavoured Markdown (task lists you tick in place, tables, code), with a formatting toolbar and shortcuts
   in the editor, and clickable `#tags`, including
   nested tags such as `#work/meetings`. A Tags page lists them all, nested, with counts, a filter and two orders.

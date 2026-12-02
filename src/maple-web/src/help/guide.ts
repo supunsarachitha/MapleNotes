@@ -306,7 +306,11 @@ Habits, Tags, Archive and Help shows or hides that page (Home always shows), and
 Daily notes, moods and stickers are in [Settings → Writing](/settings/writing), labels in [Settings → Labels](/settings/labels), and the trash,
 photo shrinking and link previews in [Settings → Notes & files](/settings/notes). Turning something off only hides it; nothing is deleted, and it all
 comes back when you turn it on again. With Help hidden from the menu, this guide is still at [/help](/help).
-Settings itself is the gear at the top right, next to today's date.`,
+Settings itself is the gear at the top right, next to today's date.
+
+To find a setting quickly, type in **Search settings** at the top of the Settings list, for example *dark*, *2FA*,
+*export* or *currency*. Choose a result to open its section: the page scrolls to the setting and highlights it. Esc or
+the × clears the search.`,
   },
   {
     id: "trash",

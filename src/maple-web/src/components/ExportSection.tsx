@@ -2,6 +2,7 @@ import { Download } from "lucide-react";
 import { useId, useState } from "react";
 import { ensureConfirmed } from "../lib/api";
 import { currentTimeZone } from "../lib/dates";
+import { settingAnchor } from "../lib/settingsSearch";
 import type { User } from "../lib/types";
 import { RestorePanel } from "./RestorePanel";
 import { Button, Card, ErrorMessage, cn } from "./ui";
@@ -126,7 +127,7 @@ export function ExportSection({
   const example = layouts.find((l) => l.value === options.layout)!.example.replace(/\.md$/, `.${options.format}`);
 
   return (
-    <Card className="p-5">
+    <Card id={settingAnchor("Backup & restore")} className="p-5">
       <h2 className="text-base font-semibold">Backup &amp; restore</h2>
       <h3 className="mt-3 text-sm font-semibold">Export</h3>
       <p className="mt-1 text-sm text-stone-600 dark:text-stone-300">
