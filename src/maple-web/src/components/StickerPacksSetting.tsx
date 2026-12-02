@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { settingAnchor } from "../lib/settingsSearch";
 import {
   StickerPackError,
   addStickerPack,
@@ -64,7 +65,7 @@ export function StickerPacksSetting() {
   }
 
   return (
-    <div className="py-3">
+    <div id={settingAnchor("Sticker packs")} className="py-3">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-sm font-medium">Sticker packs</p>

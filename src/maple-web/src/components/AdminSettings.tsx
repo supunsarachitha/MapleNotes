@@ -6,6 +6,7 @@ import { formatBytes } from "../lib/format";
 import { squareIcon } from "../lib/icon";
 import { queryKeys } from "../lib/queries";
 import { Link } from "../lib/router";
+import { settingAnchor } from "../lib/settingsSearch";
 import { dismissSecondFactorSuggestion, ruleCovers, secondFactorSuggested } from "../lib/secondFactor";
 import type { AdminUser, InstanceSettings, SecondFactorRule } from "../lib/types";
 import { BrandMark } from "./BrandMark";
@@ -35,7 +36,7 @@ function InstanceStorageSummary() {
   if (!storage.data) return null;
   const { totalBytes, databaseBytes, filesBytes, backupsBytes, freeBytes } = storage.data;
   return (
-    <div className="mb-5 rounded-xl bg-stone-50 p-3 text-sm dark:bg-stone-800/60">
+    <div id={settingAnchor("Server storage")} className="mb-5 rounded-xl bg-stone-50 p-3 text-sm dark:bg-stone-800/60">
       <p className="font-medium">Server storage</p>
       <p className="mt-0.5 text-stone-600 dark:text-stone-300">
         Maple Notes uses {formatBytes(totalBytes)}
@@ -104,7 +105,7 @@ function StorageLimitSetting({
   }
 
   return (
-    <div className="mt-5 border-t border-stone-100 pt-5 dark:border-stone-800">
+    <div id={settingAnchor("Storage limit")} className="mt-5 border-t border-stone-100 pt-5 dark:border-stone-800">
       <div className="flex items-center justify-between gap-4">
         <div>
           <p className="text-sm font-medium">Storage limit</p>
@@ -186,7 +187,7 @@ function BrandingSetting({ settings, saving, onSave }: { settings: InstanceSetti
   }
 
   return (
-    <div className="mt-5 border-t border-stone-100 pt-5 dark:border-stone-800">
+    <div id={settingAnchor("Name and icon")} className="mt-5 border-t border-stone-100 pt-5 dark:border-stone-800">
       <p className="text-sm font-medium">Name and icon</p>
       <p className="text-sm text-stone-600 dark:text-stone-300">What everyone sees in the menu, the browser tab and the sign-in page.</p>
       <form
@@ -265,7 +266,7 @@ function SessionLengthSetting({
     ? SESSION_LENGTHS
     : [...SESSION_LENGTHS, { days: settings.sessionDays, label: `${settings.sessionDays} days` }].sort((a, b) => a.days - b.days);
   return (
-    <div className="mt-5 border-t border-stone-100 pt-5 dark:border-stone-800">
+    <div id={settingAnchor("Stay signed in for")} className="mt-5 border-t border-stone-100 pt-5 dark:border-stone-800">
       <label htmlFor={id} className="text-sm font-medium">
         Stay signed in for
       </label>
@@ -323,7 +324,7 @@ function SecondFactorRuleSetting({
     onSave({ ...settings, requireSecondFactor: next });
   };
   return (
-    <div className="mt-5 border-t border-stone-100 pt-5 dark:border-stone-800">
+    <div id={settingAnchor("Require a second factor")} className="mt-5 border-t border-stone-100 pt-5 dark:border-stone-800">
       {suggested && (
         <div role="note" className="mb-4 rounded-xl bg-maple-50 px-3 py-3 text-sm text-maple-700 dark:bg-maple-600/15 dark:text-maple-100">
           <p className="font-medium">Suggested for a new server: require a second factor for administrators.</p>
@@ -445,7 +446,7 @@ export function AdminSection({ currentUserId }: { currentUserId: string }) {
   return (
     <Section title="Administration" description="Administrators manage accounts but can never read anyone's notes.">
       <InstanceStorageSummary />
-      <div className="flex items-center justify-between gap-4">
+      <div id={settingAnchor("Open registration")} className="flex items-center justify-between gap-4">
         <div>
           <p className="text-sm font-medium">Open registration</p>
           <p className="text-sm text-stone-600 dark:text-stone-300">Let visitors create their own accounts.</p>
@@ -485,7 +486,7 @@ export function AdminSection({ currentUserId }: { currentUserId: string }) {
         />
       )}
 
-      <h3 className="mb-2 mt-6 text-sm font-semibold">Accounts</h3>
+      <h3 id={settingAnchor("Accounts")} className="mb-2 mt-6 text-sm font-semibold">Accounts</h3>
       {users.data ? (
         <ul className="divide-y divide-stone-200 rounded-xl border border-stone-200 dark:divide-stone-800 dark:border-stone-800">
           {users.data.map((account) => {

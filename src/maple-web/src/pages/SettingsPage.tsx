@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { retentionText } from "./TrashPage";
 import {
   Bell,
@@ -37,6 +38,7 @@ import { BudgetsSection } from "../components/BudgetParts";
 import { AppearanceSection, EditingSection, MenuSection, NotesFilesSection, WritingExtrasSection, WritingSection } from "../components/PreferenceSections";
 import { NotificationsSection } from "../components/NotificationsSection";
 import { PasskeysSection } from "../components/PasskeysSection";
+import { SettingsSearchBox, SettingsSearchResults, useRevealSetting, type RevealTarget } from "../components/SettingsSearch";
 import { TwoFactorSection } from "../components/TwoFactorSection";
 import { VersionNote } from "../components/VersionNote";
 import { cn, Section, Spinner } from "../components/ui";
@@ -44,6 +46,7 @@ import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
 import { queryKeys } from "../lib/queries";
 import { Link, useLocation } from "../lib/router";
+import { searchSettings } from "../lib/settingsSearch";
 import type { User } from "../lib/types";
 
 
@@ -178,6 +181,14 @@ export function SettingsPage({ user }: { user: User }) {
   // A conversion after a change of encryption shows in the list, wherever one is.
   const encryption = useQuery({ queryKey: queryKeys.encryption, queryFn: api.encryption });
   const converting = encryption.data?.inProgress === true;
+  const [query, setQuery] = useState("");
+  const searching = query.trim() !== "";
+  const results = searching ? searchSettings(query, sections, { endToEnd: user.hasEndToEndKey }) : [];
+  // A setting to scroll to: picked from the search, or in the address (/settings/appearance#setting-theme).
+  const [target, setTarget] = useState<RevealTarget | null>(() =>
+    window.location.hash.startsWith("#setting-") ? { anchor: decodeURIComponent(window.location.hash.slice(1)), at: 0 } : null,
+  );
+  useRevealSetting(target);
 
   return (
     <div className="flex flex-col gap-6 md:grid md:grid-cols-[13.5rem_minmax(0,1fr)] md:items-start md:gap-8">
@@ -189,35 +200,47 @@ export function SettingsPage({ user }: { user: User }) {
         ) : (
           <h1 className="px-1 text-xl font-semibold">Settings</h1>
         )}
-        <nav aria-label="Settings sections">
-          <ul className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm md:flex md:flex-col md:gap-0.5 md:overflow-visible md:rounded-none md:border-0 md:bg-transparent md:shadow-none dark:border-stone-800 dark:bg-stone-900 md:dark:bg-transparent">
-            {sections.map(({ id, title, summary, icon: Icon }) => {
-              const active = id === shown.id;
-              return (
-                <li key={id} className="border-b border-stone-100 last:border-b-0 md:border-0 dark:border-stone-800">
-                  <Link
-                    href={`/settings/${id}`}
-                    aria-current={current && active ? "page" : undefined}
-                    className={cn(
-                      "flex min-h-14 items-center gap-3 px-4 py-2.5 hover:bg-stone-50 md:min-h-10 md:rounded-xl md:px-3 md:py-2 dark:hover:bg-stone-800",
-                      active &&
-                        "md:bg-white md:font-medium md:text-maple-700 md:shadow-sm md:hover:bg-white dark:md:bg-stone-900 dark:md:text-maple-400",
-                    )}
-                  >
-                    <Icon className="size-5 shrink-0 text-stone-500 dark:text-stone-400" aria-hidden="true" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[15px] md:text-sm">{title}</span>
-                      <span className="block text-xs text-stone-500 md:hidden dark:text-stone-400">{summary}</span>
-                    </span>
-                    {id === "security" && converting && <Spinner className="size-4 shrink-0 text-maple-600" />}
-                    {id === "security" && converting && <span className="sr-only">(converting your notes)</span>}
-                    <ChevronRight className="size-4 shrink-0 text-stone-400 md:hidden" aria-hidden="true" />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
+        <SettingsSearchBox value={query} onChange={setQuery} />
+        {searching ? (
+          <SettingsSearchResults
+            query={query}
+            results={results}
+            onPick={(result) => {
+              setQuery("");
+              setTarget(result.anchor ? { anchor: result.anchor, at: Date.now() } : null);
+            }}
+          />
+        ) : (
+          <nav aria-label="Settings sections">
+            <ul className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm md:flex md:flex-col md:gap-0.5 md:overflow-visible md:rounded-none md:border-0 md:bg-transparent md:shadow-none dark:border-stone-800 dark:bg-stone-900 md:dark:bg-transparent">
+              {sections.map(({ id, title, summary, icon: Icon }) => {
+                const active = id === shown.id;
+                return (
+                  <li key={id} className="border-b border-stone-100 last:border-b-0 md:border-0 dark:border-stone-800">
+                    <Link
+                      href={`/settings/${id}`}
+                      aria-current={current && active ? "page" : undefined}
+                      className={cn(
+                        "flex min-h-14 items-center gap-3 px-4 py-2.5 hover:bg-stone-50 md:min-h-10 md:rounded-xl md:px-3 md:py-2 dark:hover:bg-stone-800",
+                        active &&
+                          "md:bg-white md:font-medium md:text-maple-700 md:shadow-sm md:hover:bg-white dark:md:bg-stone-900 dark:md:text-maple-400",
+                      )}
+                    >
+                      <Icon className="size-5 shrink-0 text-stone-500 dark:text-stone-400" aria-hidden="true" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[15px] md:text-sm">{title}</span>
+                        <span className="block text-xs text-stone-500 md:hidden dark:text-stone-400">{summary}</span>
+                      </span>
+                      {id === "security" && converting && <Spinner className="size-4 shrink-0 text-maple-600" />}
+                      {id === "security" && converting && <span className="sr-only">(converting your notes)</span>}
+                      <ChevronRight className="size-4 shrink-0 text-stone-400 md:hidden" aria-hidden="true" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        )}
         <VersionNote />
       </div>
 
