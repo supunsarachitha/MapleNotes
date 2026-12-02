@@ -139,6 +139,38 @@ body {
   }
 }
 
+/*
+ * A setting picked in the Settings search: tinted for a moment, then fading out. The tint is an inset shadow, so cards
+ * keep their background. With reduced motion it stays tinted, without fading, until the script removes the class.
+ */
+.setting-highlight {
+  --setting-tint: color-mix(in srgb, var(--color-maple-500) 16%, transparent);
+  box-shadow:
+    inset 0 0 0 100vmax var(--setting-tint),
+    0 0 0 6px var(--setting-tint);
+}
+.setting-highlight:not(section) {
+  border-radius: 0.5rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .setting-highlight {
+    animation: setting-highlight 2.4s ease-out forwards;
+  }
+}
+@keyframes setting-highlight {
+  0%,
+  55% {
+    box-shadow:
+      inset 0 0 0 100vmax var(--setting-tint),
+      0 0 0 6px var(--setting-tint);
+  }
+  100% {
+    box-shadow:
+      inset 0 0 0 100vmax transparent,
+      0 0 0 6px transparent;
+  }
+}
+
 /* Rendered note Markdown. Compact, feed-style typography. */
 .markdown {
   @apply text-(length:--note-text) leading-relaxed break-words text-stone-900 dark:text-stone-100;

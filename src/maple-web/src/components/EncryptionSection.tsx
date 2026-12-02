@@ -6,6 +6,7 @@ import { auth } from "../lib/auth";
 import { sealNextMode, useTrustedModeContext } from "../lib/modeRecord";
 import { unlockedSession } from "../lib/noteCrypto";
 import { queryKeys } from "../lib/queries";
+import { settingAnchor } from "../lib/settingsSearch";
 import type { EncryptionMode, EncryptionStatus, User } from "../lib/types";
 import { EndToEndSetupDialog } from "./EndToEndSetupDialog";
 import { PasswordDialog } from "./PasswordDialog";
@@ -126,7 +127,7 @@ export function EncryptionSection({ user }: { user: User }) {
   const Icon = current === "EndToEnd" ? ShieldCheck : current === "Off" ? LockOpen : Lock;
 
   return (
-    <Card className="p-5">
+    <Card id={settingAnchor("Encryption")} className="p-5">
       <div className="flex items-start gap-4">
         <div className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full bg-maple-50 text-maple-700 dark:bg-maple-600/15 dark:text-maple-400">
           <Icon className="size-5" aria-hidden="true" />

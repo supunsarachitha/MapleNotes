@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { runImport, type ImportProgress } from "../import/importer";
 import { IMPORT_ACCEPT, readImport, type ImportPlan } from "../import/parse";
 import { countText } from "../lib/format";
+import { settingAnchor } from "../lib/settingsSearch";
 import { useInvalidateNotes } from "../lib/queries";
 import { Button } from "./ui";
 
@@ -53,6 +54,7 @@ export function RestorePanel({ endToEnd }: { endToEnd: boolean }) {
 
   return (
     <section
+      id={settingAnchor("Restore")}
       aria-labelledby="restore-heading"
       className="mt-6 border-t border-stone-100 pt-5 dark:border-stone-800"
     >

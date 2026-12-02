@@ -12,6 +12,7 @@ import {
   type ForecastStatus,
 } from "../lib/budgets";
 import { usePreferences } from "../lib/preferences";
+import { settingAnchor } from "../lib/settingsSearch";
 import { BottomSheet } from "./BottomSheet";
 import { useSavePreferences } from "./PreferenceSections";
 import { useToast } from "./Toaster";
@@ -292,6 +293,7 @@ export function CurrencySheet({
 function SettingRow({ tile, title, value, onClick }: { tile: string; title: string; value: string; onClick: () => void }) {
   return (
     <button
+      id={settingAnchor(title)}
       type="button"
       onClick={onClick}
       className="flex min-h-14 w-full items-center gap-3 rounded-xl py-2 text-left hover:bg-stone-50 dark:hover:bg-stone-800"

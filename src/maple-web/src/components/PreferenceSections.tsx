@@ -5,6 +5,7 @@ import { useDailyTemplate } from "../lib/daily";
 import { calendarDay, deviceTimeZone, formatDate } from "../lib/dates";
 import { usePreferences, useUpdatePreferences } from "../lib/preferences";
 import { useAuthStatus } from "../lib/queries";
+import { settingAnchor } from "../lib/settingsSearch";
 import { PHOTO_PRESETS } from "../lib/shrinkPhoto";
 import { splitTitle } from "../lib/titles";
 import {
@@ -44,7 +45,7 @@ export function PreferenceSwitch({
 }) {
   const id = useId();
   return (
-    <div className="flex items-start gap-4 py-3 first:pt-0 last:pb-0">
+    <div id={settingAnchor(label)} className="flex items-start gap-4 py-3 first:pt-0 last:pb-0">
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">{label}</p>
         <p id={id} className="mt-0.5 text-sm text-stone-600 dark:text-stone-300">
@@ -74,7 +75,7 @@ export function AppearanceSection() {
 
   return (
     <Section title="Appearance">
-      <fieldset>
+      <fieldset id={settingAnchor("Theme")}>
         <legend className="mb-2 text-sm font-medium">Theme</legend>
         <div className="grid grid-cols-3 gap-2">
           {THEMES.map((theme) => {
@@ -106,7 +107,7 @@ export function AppearanceSection() {
         <p className="mt-1.5 text-sm text-stone-600 dark:text-stone-300">Device follows your phone or computer's light or dark setting.</p>
       </fieldset>
 
-      <fieldset className="mt-5">
+      <fieldset id={settingAnchor("Accent colour")} className="mt-5">
         <legend className="mb-2 text-sm font-medium">Accent colour</legend>
         <div className="flex flex-wrap gap-3">
           {ACCENTS.map((accent) => (
@@ -133,7 +134,7 @@ export function AppearanceSection() {
         </div>
       </fieldset>
 
-      <div className="mt-5">
+      <div id={settingAnchor("Week starts on")} className="mt-5">
         <label htmlFor={`${id}-week`} className="mb-2 block text-sm font-medium">
           Week starts on
         </label>
@@ -153,7 +154,7 @@ export function AppearanceSection() {
       </div>
 
       <TimeZoneSetting value={preferences.timeZone} onChange={(timeZone) => save({ timeZone })} />
-        <fieldset className="mt-5">
+        <fieldset id={settingAnchor("Note text size")} className="mt-5">
         <legend className="mb-2 text-sm font-medium">Note text size</legend>
         <div className="grid grid-cols-3 gap-2">
           {NOTE_TEXT_SIZES.map((size) => (
@@ -184,7 +185,7 @@ export function AppearanceSection() {
           phones not to zoom in.
         </p>
       </fieldset>
-        <fieldset className="mt-5">
+        <fieldset id={settingAnchor("Menu text size")} className="mt-5">
         <legend className="mb-2 text-sm font-medium">Menu text size</legend>
         <div className="grid grid-cols-3 gap-2">
           {MENU_TEXT_SIZES.map((size) => (
@@ -247,7 +248,7 @@ const PHOTO_SIZE_HINTS: Record<PhotoSize, string> = {
 /** How far photos shrink: a few sizes, like the photo quality choices of messaging apps, rather than a raw ratio. */
 function PhotoSizeChoice({ value, onChange }: { value: PhotoSize; onChange: (size: PhotoSize) => void }) {
   return (
-    <fieldset className="mt-3">
+    <fieldset id={settingAnchor("Photo size")} className="mt-3">
       <legend className="text-sm font-medium">Photo size</legend>
       <div className="mt-2 grid grid-cols-3 gap-2">
         {PHOTO_SIZES.map((size) => (
@@ -280,7 +281,7 @@ function DailyTemplateSetting({ onClear }: { onClear: () => void }) {
   const template = useDailyTemplate();
   const name = template.note ? splitTitle(template.note.content).title || firstLine(template.note.content) : "";
   return (
-    <div className="flex items-start justify-between gap-4 py-3">
+    <div id={settingAnchor("Daily-note template")} className="flex items-start justify-between gap-4 py-3">
       <div className="min-w-0">
         <p className="text-sm font-medium">Daily-note template</p>
         <p className="text-sm text-stone-600 dark:text-stone-300">
@@ -369,7 +370,7 @@ export function NotesFilesSection() {
             onChange={(trash) => save({ trash })}
           />
           {preferences.trash && (
-            <div className="py-3">
+            <div id={settingAnchor("Keep deleted notes")} className="py-3">
               <label htmlFor="trash-days" className="text-sm font-medium">
                 Keep deleted notes
               </label>
@@ -482,7 +483,7 @@ export function WritingSection() {
           disabled={!preferences.noteTitles}
           onChange={(quickNoteTitles) => save({ quickNoteTitles })}
         />
-        <div className="flex flex-col gap-1.5 py-3 last:pb-0">
+        <div id={settingAnchor("Date format")} className="flex flex-col gap-1.5 py-3 last:pb-0">
           <label htmlFor={formatId} className="text-sm font-medium">
             Date format
           </label>
@@ -553,7 +554,7 @@ function TimeZoneSetting({ value, onChange }: { value: string; onChange: (zone: 
   // A zone saved on another device that this browser does not list is still shown as the choice.
   const options = value && !zones.includes(value) ? [value, ...zones] : zones;
   return (
-    <div className="mt-5">
+    <div id={settingAnchor("Time zone")} className="mt-5">
       <label htmlFor={id} className="mb-2 block text-sm font-medium">
         Time zone
       </label>
