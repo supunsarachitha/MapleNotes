@@ -41,9 +41,20 @@ function changed(): void {
   listeners.forEach((listener) => listener());
 }
 
+/**
+ * A proxy's answer for the server (bad gateway, unavailable, gateway timeout, Cloudflare's 520-530), as in
+ * `isProxyFailure` in src/sw/offline.ts: the server itself was not reached.
+ */
+function fromProxy(status: number): boolean {
+  return status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 530);
+}
+
 /** Records whether the latest answer from the API came from a saved copy. */
 export function noteApiResponse(response: Response): void {
   const saved = response.headers.get(SAVED_HEADER) === "1";
+  // A proxy's error page for a request the worker keeps no copy of (reminders, for example) does not mean the server
+  // answered again: with the tunnel down, it would otherwise hide the offline notice the saved notes came with.
+  if (!saved && fromProxy(response.status)) return;
   if (saved === showingSaved) return;
   showingSaved = saved;
   changed();

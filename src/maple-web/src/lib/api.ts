@@ -155,12 +155,11 @@ export async function request<T>(
   if (method !== "GET") {
     try {
       Object.assign(headers, await antiforgeryHeaders(TOKEN_WAIT_MS));
-    } catch (error) {
-      // Offline (the fetch failed, or got no answer within TOKEN_WAIT_MS), the token cannot be fetched, but the service
-      // worker may still answer from a saved copy (the password settings for unlocking). A server that is reached
-      // refuses the request without one, and the retry below fetches it.
-      const unanswered = error instanceof DOMException && error.name === "AbortError";
-      if (!(error instanceof TypeError) && !unanswered) throw error;
+    } catch {
+      // Offline (the fetch failed, got no answer within TOKEN_WAIT_MS, or a proxy answered for the server, such as
+      // Cloudflare's 530 with the tunnel down), the token cannot be fetched, but the service worker may still answer
+      // from a saved copy (the password settings for unlocking). A server that is reached refuses the request without
+      // one, and the retry below fetches it again, failing then with the real reason.
     }
   }
 

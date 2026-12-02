@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dropOnlineParam, noteApiResponse, ONLINE_PARAM, onlineAddress, serverUnreachable } from "./offline";
+import { dropOnlineParam, isOffline, noteApiResponse, ONLINE_PARAM, onlineAddress, serverUnreachable } from "./offline";
 
 const saved = () => new Response(null, { headers: { "X-Maple-Offline": "1" } });
 
@@ -28,5 +28,16 @@ describe("opening the app past the service worker (Sign in again)", () => {
 
     vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
     expect(serverUnreachable()).toBe(false); // the device is offline: signing in elsewhere cannot help
+  });
+
+  it("keeps showing saved copies when a proxy answers for the server, as Cloudflare does with the tunnel down", () => {
+    noteApiResponse(saved());
+    noteApiResponse(new Response("<h1>Error 1033</h1>", { status: 530 })); // a request the worker keeps no copy of
+    noteApiResponse(new Response(null, { status: 502 }));
+    expect(isOffline()).toBe(true);
+    expect(serverUnreachable()).toBe(true);
+
+    noteApiResponse(new Response(null, { status: 404 })); // the server itself answered
+    expect(isOffline()).toBe(false);
   });
 });
