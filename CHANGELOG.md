@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-02
+
 ### Added
 
 - **Every note on the device for offline use:** on a device signed in with "Keep me signed in", the app downloads all
@@ -1041,7 +1043,8 @@ First release.
 - **Uploaded files** are served inline only for passive media types, and always with `nosniff` and a sandboxing
   Content-Security-Policy.
 
-[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.30.0...HEAD
+[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.31.0...HEAD
+[1.31.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.30.0...v1.31.0
 [1.30.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.29.0...v1.30.0
 [1.29.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.28.1...v1.29.0
 [1.28.1]: https://github.com/supunsarachitha/MapleNotes/compare/v1.28.0...v1.28.1

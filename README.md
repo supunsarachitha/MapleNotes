@@ -811,6 +811,12 @@ with the same command; the data volume keeps everything.
 
 Database migrations run automatically at startup, after an automatic backup.
 
+### From 1.30 to 1.31
+
+Nothing to do: there are no migrations or new account settings. Devices signed in with **Keep me signed in** now keep
+every active note for offline use (a switch per device in Settings → Notes & files → Offline). For API clients there
+are two new read endpoints, `GET /api/v1/notes/versions` and `POST /api/v1/notes/batch`; nothing existing changed.
+
 ### From 1.29 to 1.30
 
 Nothing to do: there are no migrations, new settings or new endpoints, and nothing changed for API clients. Settings
