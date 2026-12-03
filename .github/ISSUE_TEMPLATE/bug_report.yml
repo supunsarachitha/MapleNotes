@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in Maple Notes does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Security problems go to the [private report form](https://github.com/supunsarachitha/MapleNotes/security/advisories/new) instead.
+        Never paste notes, passwords, recovery keys, the master key, cookies or `.env` contents here.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Settings → About, or the image tag.
+      placeholder: "1.31.2"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Browser and device
+      description: For example Edge on Android as an installed app, or Firefox on Windows.
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: How you run Maple Notes
+      description: Docker, reverse proxy or tunnel, HTTPS or not, anything changed in `.env` (names only, no values).
+  - type: dropdown
+    id: encryption
+    attributes:
+      label: Encryption mode of the account
+      options:
+        - Encrypted at rest (default)
+        - End-to-end
+        - "Off"
+        - Not sure
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or logs
+      description: Server logs (`docker compose logs`) or the browser console, with private details removed.

@@ -66,6 +66,9 @@ Details, `docker run` and Portainer stacks: [Installing Maple Notes](docs/instal
 | [End-to-end encryption spec](docs/e2ee-spec.md) | The exact formats of end-to-end encrypted data. |
 | [Roadmap](docs/roadmap.md) | Missing features and open security items. |
 | [Changelog](CHANGELOG.md) | What changed in each release. |
+| [Contributing](CONTRIBUTING.md) | Reporting bugs and suggesting ideas. |
+| [Security policy](SECURITY.md) | Reporting a vulnerability privately. |
+| [Code of conduct](CODE_OF_CONDUCT.md) | How everyone taking part is expected to behave. |
 
 ## Falcon Notes
 
