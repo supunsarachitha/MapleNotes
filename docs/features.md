@@ -27,16 +27,19 @@ Everything Maple Notes does, feature by feature. The in-app Help explains how to
   groceries. Add what you expect to pay and what you have paid (with a receipt photo if you like), and Maple Notes
   forecasts the final cost: from your plan when costs are expected, with an allowance for surprises you choose per
   project, or from your spending pace otherwise. It says early when a project is heading over, when the money runs
-  out and what to trim. An expected cost can be paid in parts, and only what's left of it is forecast. One currency
+  out and what to trim. An expected cost can be paid in parts, and only what's left of it is forecast. Costs can be
+  grouped in categories, each with its share of the budget. One currency
   for the whole account; nothing is converted.
 - **Link previews.** Optionally, the title and description of links in your notes. Off by default: the server fetches
   the pages, so it sees the links.
 - **Calendar.** A month calendar in the side menu marks the days you wrote on; choose a day to see its notes.
 - **Your choice of features.** Each account turns titles, todo lists, quick notes, daily notes, the calendar, the
-  habit tracker, budgets, the archive, the Tags page, labels, the trash and Help in the side menu on or off in Settings, on
+  habit tracker, budgets, the mood tracker, stickers, the archive, the Tags page, labels, the trash and Help in the side
+  menu on or off in Settings, on
   every device at once.
   Turning a feature off hides it and deletes nothing. Settings is organised in sections (Account, Appearance, Side
-  menu, Writing, Notes & files, Budgets (while Budgets is on), Labels, Backup & data, Privacy & security, and Administration for administrators), each
+  menu, Writing, Notes & files, Notifications, Budgets (while Budgets is on), Labels, Backup & data, Privacy & security,
+  Administration for administrators, and About), each
   with its own address. **Search settings** at the top of the list finds a setting by its name or a related word (dark,
   2FA, export, currency), opens its section and highlights it.
 - **Markdown and tags.** GitHub-flavoured Markdown (task lists you tick in place, tables, code), with a formatting toolbar and shortcuts
