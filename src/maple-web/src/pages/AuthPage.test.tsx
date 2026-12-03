@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../lib/api";
@@ -62,8 +62,8 @@ describe("sign-in with two-factor sign-in", () => {
 describe("sign-in with a passkey", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  function renderLogin() {
-    vi.stubGlobal("PublicKeyCredential", class {});
+  function renderLogin(credentialClass: object = class {}) {
+    vi.stubGlobal("PublicKeyCredential", credentialClass);
     vi.stubGlobal("isSecureContext", true);
     Object.defineProperty(navigator, "credentials", { value: { create: vi.fn(), get: vi.fn() }, configurable: true });
     window.history.replaceState(null, "", "/login");
@@ -100,6 +100,44 @@ describe("sign-in with a passkey", () => {
 
     expect(await screen.findByText("This passkey could not sign you in.")).toBeInTheDocument();
     expect(window.location.pathname).toBe("/login");
+  });
+
+  describe("the quiet request in the username suggestions", () => {
+    afterEach(() => vi.useRealTimers());
+
+    // A second at a time, so React renders and runs effects between the timers.
+    async function wait(ms: number) {
+      for (let passed = 0; passed < ms; passed += 1_000) await act(() => vi.advanceTimersByTimeAsync(1_000));
+    }
+
+    function renderWithAutofill() {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      renderLogin(Object.assign(class {}, { isConditionalMediationAvailable: () => Promise.resolve(true) }));
+    }
+
+    it("stops after a few tries when it fails at once, instead of looping", async () => {
+      vi.spyOn(api.passkeys, "signInOptions").mockResolvedValue({ challengeId: "r", challenge: "AQ==", rpId: "localhost", timeoutMs: 1 });
+      const signIn = vi.spyOn(auth, "signInWithPasskey").mockRejectedValue(new Error("The operation failed."));
+      renderWithAutofill();
+
+      await waitFor(() => expect(signIn).toHaveBeenCalledTimes(1));
+      await wait(1_000);
+      expect(signIn).toHaveBeenCalledTimes(1); // no immediate retry
+      await wait(120_000);
+      expect(signIn).toHaveBeenCalledTimes(4); // the first try and three retries with back-off
+      expect(api.passkeys.signInOptions).toHaveBeenCalledTimes(4);
+    });
+
+    it("never retries while the server answers 429", async () => {
+      vi.spyOn(api.passkeys, "signInOptions").mockRejectedValue(new ApiError(429, { title: "Too many requests." }));
+      const signIn = vi.spyOn(auth, "signInWithPasskey").mockRejectedValue(new ApiError(429, { title: "Too many requests." }));
+      renderWithAutofill();
+
+      await waitFor(() => expect(signIn).toHaveBeenCalledTimes(1));
+      await wait(120_000);
+      expect(signIn).toHaveBeenCalledTimes(1);
+      expect(api.passkeys.signInOptions).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("has no passkey button where the browser cannot use passkeys", () => {

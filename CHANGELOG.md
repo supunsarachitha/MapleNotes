@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the scripts now point to those pages instead of the README, and the website's links and content were brought up to
   date.
 
+### Fixed
+
+- **Sign-in page:** the quiet passkey request in the username suggestions no longer retries in a tight loop when it
+  fails at once. It is skipped on IP-address hosts (where passkeys cannot work), retries only after a pause that grows
+  each time, gives up after three failures, and stops as soon as the server answers "too many requests". The password
+  form works as before.
+
 ## [1.31.2] - 2026-12-03
 
 ### Fixed
