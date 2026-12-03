@@ -57,7 +57,7 @@ import type { NewPasskeyWire, PasskeyAssertionWire } from "./passkeys";
 import { isSavedAnswer, noteApiResponse } from "./offline";
 import { calendarFromCopy, labelsFromCopy, listFromCopy, tagsFromCopy } from "./copyQuery";
 import { copyChanged, forgetCopy, type CopyFetcher } from "./noteCopy";
-import { isUnreachable, markUnreachable, MISSING, readWithCopy, resetReach, SEARCH_WAIT_MS, serverKnownUnreachable } from "./offlineReads";
+import { COPY_WAIT_MS, isUnreachable, markUnreachable, MISSING, readWithCopy, resetReach, SEARCH_WAIT_MS, serverKnownUnreachable } from "./offlineReads";
 import {
   canKeepOffline,
   forgetPendingChanges,
@@ -715,7 +715,7 @@ export const api = {
   },
 
   reminders: {
-    list: () => request<Reminder[]>("GET", "/api/v1/reminders"),
+    list: () => readWithoutCopy<Reminder[]>("/api/v1/reminders"),
     set: (noteId: string, at: string, timeZone: string, repeat: ReminderRepeat) =>
       request<Reminder>("PUT", `/api/v1/notes/${noteId}/reminder`, { at, timeZone, repeat }),
     remove: (noteId: string) => request<void>("DELETE", `/api/v1/notes/${noteId}/reminder`),
@@ -750,6 +750,16 @@ export const api = {
     compactDatabase: () => request<CompactResult>("POST", "/api/v1/admin/storage/compact"),
   },
 };
+
+/**
+ * A read the device keeps no copy of, under the note lists' query key (the reminders): refreshing the lists after a save
+ * waits for it (lib/queries.ts). While the server is known to be unreachable it fails at once, otherwise after
+ * COPY_WAIT_MS; the app keeps showing what it last had.
+ */
+function readWithoutCopy<T>(path: string): Promise<T> {
+  if (serverKnownUnreachable()) return Promise.reject(new ApiError(0, { title: "Cannot reach the server. Check your connection and try again." }));
+  return request<T>("GET", path, undefined, true, true, COPY_WAIT_MS);
+}
 
 /** How long a save that can be kept on this device waits for the server; after that it is kept here (lib/outbox.ts). */
 export const WRITE_WAIT_MS = 5_000;

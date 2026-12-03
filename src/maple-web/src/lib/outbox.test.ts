@@ -7,7 +7,7 @@ import { fromBase64, toBase64 } from "../crypto/encoding";
 import v from "../crypto/test-vectors.json";
 import { api, outboxSender, refreshAntiforgeryToken, WRITE_GIVE_UP_MS, WRITE_WAIT_MS } from "./api";
 import { noteApiResponse } from "./offline";
-import { markUnreachable, resetReach } from "./offlineReads";
+import { COPY_WAIT_MS, markUnreachable, resetReach } from "./offlineReads";
 import { setContentSession } from "./noteCrypto";
 import { forgetPendingChanges, keepEdit, pendingChanges, sendPendingChanges, setOutboxOwner, type Sender } from "./outbox";
 import type { Note, NoteWire } from "./types";
@@ -379,6 +379,19 @@ describe("saving on a network that hangs or is known to be down (#208)", () => {
     noteApiResponse(new Response(null, { status: 200 }));
     fetchMock.mockImplementationOnce(async (_url: string, init: RequestInit) => json(wire(body([_url, init]).id as string, "Online again"), 201));
     expect((await api.createNote("Online again", [])).pending).toBeUndefined();
+  });
+
+  it("does not let the reminders, which have no copy here, hold up refreshing the lists", async () => {
+    markUnreachable();
+    await expect(api.reminders.list()).rejects.toMatchObject({ status: 0 });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    resetReach();
+    fetchMock.mockImplementation(hang);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const listed = api.reminders.list().catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(COPY_WAIT_MS);
+    expect(await listed).toMatchObject({ status: 0 });
   });
 
   it("sends a note whose save got no answer exactly once, even when the server had it", async () => {
