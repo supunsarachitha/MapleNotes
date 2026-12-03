@@ -33,7 +33,8 @@ export function applyAppearance(theme: Theme, accent: Accent): void {
   else root.dataset.accent = accent.toLowerCase();
   // index.html has one tag per device scheme (media query); a chosen theme gives both tags its colour.
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
-    const scheme = theme === "System" ? (meta.media.includes("dark") ? "dark" : "light") : theme === "Dark" ? "dark" : "light";
+    const scheme =
+      theme === "System" ? (meta.getAttribute("media")?.includes("dark") ? "dark" : "light") : theme === "Dark" ? "dark" : "light";
     meta.setAttribute("content", BAR_COLORS[scheme]);
   }
 }
