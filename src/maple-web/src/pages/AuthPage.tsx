@@ -8,6 +8,7 @@ import { auth, MIN_PASSWORD_LENGTH, TwoFactorRequired, validateNewPassword } fro
 import { useBranding } from "../lib/branding";
 import { autofillSupported, PasskeyCancelled, passkeysSupported, PasskeyUnavailable } from "../lib/passkeys";
 import { queryKeys } from "../lib/queries";
+import { quietPasskeyHost, quietRetry } from "../lib/quietPasskey";
 import { suggestSecondFactor } from "../lib/secondFactor";
 import type { PasskeyRequestOptions } from "../lib/types";
 import { Link, navigate } from "../lib/router";
@@ -46,6 +47,8 @@ export function AuthPage({ mode, registrationOpen }: { mode: AuthMode; registrat
   const prepared = useRef<PasskeyRequestOptions | null>(null);
   const quiet = useRef<AbortController | null>(null);
   const [round, setRound] = useState(0);
+  // Quiet requests that ended without a real prompt; bounds the retries (see quietRetry).
+  const quietFailures = useRef(0);
   const rememberRef = useRef(rememberMe);
   rememberRef.current = rememberMe;
 
@@ -55,8 +58,9 @@ export function AuthPage({ mode, registrationOpen }: { mode: AuthMode; registrat
   }
 
   useEffect(() => {
-    if (!passkeyLogin || challenge) return;
+    if (!passkeyLogin || challenge || !quietPasskeyHost(window.location.hostname)) return;
     let active = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
     quiet.current = controller;
     prepared.current = null;
@@ -66,17 +70,23 @@ export function AuthPage({ mode, registrationOpen }: { mode: AuthMode; registrat
     void autofillSupported().then((supported) => {
       if (!active || !supported) return;
       setAutofill(true);
+      const started = Date.now();
       auth.signInWithPasskey(rememberRef.current, { autofill: true, signal: controller.signal }).then(
         () => active && void signedIn(),
         (caught: unknown) => {
-          if (!active || caught instanceof PasskeyCancelled || controller.signal.aborted) return;
-          showPasskeyError(caught);
-          setRound((n) => n + 1);
+          if (!active || controller.signal.aborted) return;
+          if (!(caught instanceof PasskeyCancelled)) showPasskeyError(caught);
+          // Never straight away: a request that fails at once (or a rate-limited server) would otherwise loop.
+          const next = quietRetry(caught, quietFailures.current, Date.now() - started);
+          if (!next) return;
+          quietFailures.current = next.failures;
+          retry = setTimeout(() => setRound((n) => n + 1), next.delayMs);
         },
       );
     });
     return () => {
       active = false;
+      clearTimeout(retry);
       controller.abort();
     };
     // signedIn and showPasskeyError use only setters and stable objects, so they are left out.
