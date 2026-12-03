@@ -9,6 +9,7 @@ import { useEnabledKinds } from "../lib/kinds";
 import { MENU_INFO, menuOrder, type MenuItemId } from "../lib/menu";
 import { onlineAddress, serverUnreachable, useOffline } from "../lib/offline";
 import { usePendingCount } from "../lib/outbox";
+import { useNoteCopySync } from "../lib/noteCopySync";
 import { useOutboxSync } from "../lib/outboxSync";
 import { usePreferences } from "../lib/preferences";
 import { useAuthStatus, useLabels, useSignedOut, useTags } from "../lib/queries";
@@ -299,6 +300,7 @@ function SettingsButton({ className }: { className?: string }) {
 export function AppShell({ user, children }: { user: User; children: ReactNode }) {
   // The shell shows only once the account's notes can be read and written, which sending changes made offline needs.
   useOutboxSync(true);
+  useNoteCopySync(true);
   useStayOnHome();
   const { appName } = useBranding();
   const { path } = useLocation();

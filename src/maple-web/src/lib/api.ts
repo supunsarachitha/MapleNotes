@@ -54,6 +54,9 @@ import { ApiError, isConfirmationRequired, isEnrolmentRequired } from "./apiErro
 import { askToConfirm } from "./confirmation";
 import type { NewPasskeyWire, PasskeyAssertionWire } from "./passkeys";
 import { noteApiResponse } from "./offline";
+import { calendarFromCopy, labelsFromCopy, listFromCopy, tagsFromCopy } from "./copyQuery";
+import { copyChanged, forgetCopy, type CopyFetcher } from "./noteCopy";
+import { MISSING, readWithCopy, SEARCH_WAIT_MS } from "./offlineReads";
 import {
   canKeepOffline,
   forgetPendingChanges,
@@ -182,6 +185,8 @@ export async function request<T>(
     clearTimeout(timer);
   }
   noteApiResponse(response);
+  // The session has ended: nothing of the account stays on the device (the service worker deletes its copies too).
+  if (response.status === 401 && method === "GET") void forgetCopy();
 
   if (!response.ok) {
     const problem = await readProblem(response);
@@ -250,12 +255,22 @@ const SEARCH_BATCH = 100;
 const SEARCH_SCAN_LIMIT = 5_000;
 
 async function listTags(kinds?: NoteKind[]): Promise<Tag[]> {
-  return decodeTags(await request<TagWire[]>("GET", `/api/v1/tags${query({ kind: kinds })}`));
+  return readWithCopy(
+    async (timeoutMs) => decodeTags(await request<TagWire[]>("GET", `/api/v1/tags${query({ kind: kinds })}`, undefined, true, true, timeoutMs)),
+    async (copy) => tagsFromCopy(await copy.notes(), kinds),
+  );
 }
 
-/** Notes from the server, with the changes this device has not sent yet shown in them (lib/outbox.ts). */
+/**
+ * Notes from the server (or, when it cannot be reached, from the copy of every note on this device, lib/noteCopy.ts),
+ * with the changes this device has not sent yet shown in them (lib/outbox.ts).
+ */
 async function listNotes(params: NoteListParams): Promise<NotePage> {
-  const page = await fetchNotes(params);
+  const page = await readWithCopy(
+    (timeoutMs) => fetchNotes(params, timeoutMs),
+    async (copy) => listFromCopy(await copy.notes(), params, { labels: copy.labels, labelsOn: copy.labelsOn }) ?? MISSING,
+    params.q ? SEARCH_WAIT_MS : undefined,
+  );
   return withPendingChanges(page, {
     state: params.state,
     kinds: params.kinds ?? ["Note"],
@@ -268,13 +283,13 @@ async function listNotes(params: NoteListParams): Promise<NotePage> {
   });
 }
 
-async function fetchNotes(params: NoteListParams): Promise<NotePage> {
-  if (params.tag && needsTagList()) await listTags(); // e.g. a link straight to ?tag=work: find work/… first
+async function fetchNotes(params: NoteListParams, timeoutMs?: number): Promise<NotePage> {
+  if (params.tag && needsTagList()) decodeTags(await request<TagWire[]>("GET", "/api/v1/tags", undefined, true, true, timeoutMs)); // e.g. a link straight to ?tag=work: find work/… first
   const { tag, kinds, ...fields } = params;
   const rest = { ...fields, kind: kinds };
   const filter = tag ? await tagFilterParams(tag) : {};
   if (!params.q || !readsEndToEnd()) {
-    const page = await request<NotePageWire>("GET", `/api/v1/notes${query({ ...rest, ...filter })}`);
+    const page = await request<NotePageWire>("GET", `/api/v1/notes${query({ ...rest, ...filter })}`, undefined, true, true, timeoutMs);
     return { items: await Promise.all(page.items.map(decodeNote)), nextCursor: page.nextCursor };
   }
 
@@ -285,6 +300,10 @@ async function fetchNotes(params: NoteListParams): Promise<NotePage> {
     const page = await request<NotePageWire>(
       "GET",
       `/api/v1/notes${query({ state: params.state, kind: kinds, label: params.label, createdFrom: params.createdFrom, createdBefore: params.createdBefore, cursor, limit: SEARCH_BATCH, ...filter })}`,
+      undefined,
+      true,
+      true,
+      timeoutMs,
     );
     const notes = await Promise.all(page.items.map(decodeNote));
     matches.push(...notes.filter((note) => matchesSearch(note, params.q!)));
@@ -341,6 +360,7 @@ export const api = {
   },
 
   async logout(): Promise<void> {
+    await forgetCopy(); // first, like the service worker's copies: the person asked for nothing to stay here
     await request<void>("POST", "/api/v1/auth/logout");
     // Only once signed out: a sign-out that cannot reach the server leaves the session, and its changes, as they were.
     await forgetPendingChanges();
@@ -365,6 +385,7 @@ export const api = {
   dismissSignInNotice: (id: string) => request<void>("POST", `/api/v1/auth/sign-in-notices/${id}/dismiss`),
 
   async signOutEverywhere(): Promise<void> {
+    await forgetCopy();
     await request<void>("POST", "/api/v1/auth/sign-out-everywhere");
     await forgetPendingChanges();
     await refreshAntiforgeryToken();
@@ -382,7 +403,7 @@ export const api = {
     const fields = await encodeNewNote(content, kind, mood);
     const labels = labelIds && labelIds.length > 0 ? { labelIds } : {};
     try {
-      return await decodeNote(await request<NoteWire>("POST", "/api/v1/notes", { ...fields, attachmentIds, isPinned, kind, dailyDate, ...labels }));
+      return changes(await decodeNote(await request<NoteWire>("POST", "/api/v1/notes", { ...fields, attachmentIds, isPinned, kind, dailyDate, ...labels })));
     } catch (error) {
       // Kept on this device and sent later, when the server cannot be reached (lib/outbox.ts).
       if (error instanceof ApiError && canKeepOffline(error.status)) return keepNewNote(content, attachmentIds, options);
@@ -392,7 +413,11 @@ export const api = {
 
   /** How many active notes of these kinds were created on each day from `from` to `to` (yyyy-MM-dd), in a time zone. */
   calendar: (from: string, to: string, timeZone: string, kinds: NoteKind[]) =>
-    request<Array<{ date: string; count: number }>>("GET", `/api/v1/notes/calendar${query({ from, to, timeZone, kind: kinds })}`),
+    readWithCopy(
+      (timeoutMs) =>
+        request<Array<{ date: string; count: number }>>("GET", `/api/v1/notes/calendar${query({ from, to, timeZone, kind: kinds })}`, undefined, true, true, timeoutMs),
+      async (copy) => calendarFromCopy(await copy.notes(), from, to, timeZone, kinds),
+    ),
 
   /** A link's title, description and site, fetched by the server; null when the page has none. */
   async linkPreview(url: string): Promise<LinkPreview | null> {
@@ -438,7 +463,7 @@ export const api = {
         ...body,
         ...(await encodeImport(note.id, note.content, fresh, note.kind, note.mood)),
       });
-      return { imported: result.imported, note: await decodeNote(result.note) };
+      return { imported: result.imported, note: changes(await decodeNote(result.note)) };
     };
     try {
       return await send(false);
@@ -450,26 +475,40 @@ export const api = {
 
   /** One note, or null when it no longer exists. */
   async note(id: string): Promise<Note | null> {
-    try {
-      return await decodeNote(await request<NoteWire>("GET", `/api/v1/notes/${id}`));
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 404) return null;
-      throw error;
-    }
+    return readWithCopy(
+      async (timeoutMs) => {
+        try {
+          return await decodeNote(await request<NoteWire>("GET", `/api/v1/notes/${id}`, undefined, true, true, timeoutMs));
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 404) return null;
+          throw error;
+        }
+      },
+      async (copy) => (await copy.note(id)) ?? MISSING, // archived notes are not in the copy
+    );
   },
 
   /** The daily note of a day (`yyyy-MM-dd`), or null when the day has none yet. */
   async dailyNote(date: string): Promise<Note | null> {
-    try {
-      const note = await decodeNote(await request<NoteWire>("GET", `/api/v1/notes/daily/${date}`));
-      return (await withPendingChanges({ items: [note], nextCursor: null }, { state: "active", kinds: [], firstPage: false })).items[0]!;
-    } catch (error) {
-      if (!(error instanceof ApiError) || (error.status !== 404 && !canKeepOffline(error.status))) throw error;
-      // The day's note may have been started offline, on this device.
-      const pending = await pendingDailyNote(date);
-      if (pending || error.status === 404) return pending;
-      throw error;
-    }
+    const withPending = async (note: Note) =>
+      (await withPendingChanges({ items: [note], nextCursor: null }, { state: "active", kinds: [], firstPage: false })).items[0]!;
+    return readWithCopy(
+      async (timeoutMs) => {
+        try {
+          return await withPending(await decodeNote(await request<NoteWire>("GET", `/api/v1/notes/daily/${date}`, undefined, true, true, timeoutMs)));
+        } catch (error) {
+          if (!(error instanceof ApiError) || (error.status !== 404 && !canKeepOffline(error.status))) throw error;
+          // The day's note may have been started offline, on this device.
+          const pending = await pendingDailyNote(date);
+          if (pending || error.status === 404) return pending;
+          throw error;
+        }
+      },
+      async (copy) => {
+        const note = (await copy.notes()).find((candidate) => candidate.dailyDate === date);
+        return note ? withPending(note) : pendingDailyNote(date);
+      },
+    );
   },
 
   /**
@@ -488,19 +527,19 @@ export const api = {
     const sent = mood === undefined && readsEndToEnd() && seen && moodAllowed(seen.kind) ? (seen.mood ?? null) : mood;
     const fields = await encodeNoteUpdate(id, content, sent);
     try {
-      return await decodeNote(await request<NoteWire>("PUT", `/api/v1/notes/${id}`, { ...fields, attachmentIds }));
+      return changes(await decodeNote(await request<NoteWire>("PUT", `/api/v1/notes/${id}`, { ...fields, attachmentIds })));
     } catch (error) {
       if (seen && error instanceof ApiError && canKeepOffline(error.status)) return keepEdit(seen, content, attachmentIds, mood);
       throw error;
     }
   },
 
-  async patchNote(id: string, changes: NoteChanges): Promise<Note> {
-    return decodeNote(await request<NoteWire>("PATCH", `/api/v1/notes/${id}`, changes));
+  async patchNote(id: string, patch: NoteChanges): Promise<Note> {
+    return changes(await decodeNote(await request<NoteWire>("PATCH", `/api/v1/notes/${id}`, patch)));
   },
 
   /** Deletes a note for good, whether or not it is in the trash. */
-  deleteNote: (id: string) => request<void>("DELETE", `/api/v1/notes/${id}`),
+  deleteNote: async (id: string) => changes(await request<void>("DELETE", `/api/v1/notes/${id}`)),
 
   /** Deletes every note in the trash for good. */
   emptyTrash: () => request<EmptyTrashResult>("DELETE", "/api/v1/notes/trash"),
@@ -508,24 +547,29 @@ export const api = {
   /** Coloured labels, with end-to-end names decrypted (and encrypted when saved, see noteCrypto.ts). */
   labels: {
     async list(kinds?: NoteKind[]): Promise<Label[]> {
-      return decodeLabels(await request<LabelWire[]>("GET", `/api/v1/labels${query({ kind: kinds })}`));
+      return decodeLabels(
+        await readWithCopy(
+          (timeoutMs) => request<LabelWire[]>("GET", `/api/v1/labels${query({ kind: kinds })}`, undefined, true, true, timeoutMs),
+          async (copy) => labelsFromCopy(copy.labels, await copy.notes(), kinds),
+        ),
+      );
     },
     async create(name: string, color: LabelColor): Promise<Label> {
       const wire = await request<LabelWire>("POST", "/api/v1/labels", { ...(await encodeNewLabel(name)), color });
-      return (await decodeLabels([wire]))[0]!;
+      return changes((await decodeLabels([wire]))[0]!);
     },
-    async update(id: string, changes: { name?: string; color?: LabelColor; hideNotes?: boolean }): Promise<Label> {
-      const name = changes.name === undefined ? {} : await encodeLabelName(id, changes.name);
-      const wire = await request<LabelWire>("PUT", `/api/v1/labels/${id}`, { ...name, color: changes.color, hideNotes: changes.hideNotes });
-      return (await decodeLabels([wire]))[0]!;
+    async update(id: string, edit: { name?: string; color?: LabelColor; hideNotes?: boolean }): Promise<Label> {
+      const name = edit.name === undefined ? {} : await encodeLabelName(id, edit.name);
+      const wire = await request<LabelWire>("PUT", `/api/v1/labels/${id}`, { ...name, color: edit.color, hideNotes: edit.hideNotes });
+      return changes((await decodeLabels([wire]))[0]!);
     },
-    remove: (id: string) => request<void>("DELETE", `/api/v1/labels/${id}`),
+    remove: async (id: string) => changes(await request<void>("DELETE", `/api/v1/labels/${id}`)),
   },
 
   /** Tags with end-to-end tag names decrypted. */
   listTags,
 
-  deleteAttachment: (id: string) => request<void>("DELETE", `/api/v1/attachments/${id}`),
+  deleteAttachment: async (id: string) => changes(await request<void>("DELETE", `/api/v1/attachments/${id}`)),
 
   /** Writing and feature preferences; the whole object is replaced (fields left out take their defaults). */
   setPreferences: (preferences: Preferences) => request<Preferences>("PUT", "/api/v1/account/preferences", preferences),
@@ -638,12 +682,15 @@ export const api = {
   async deleteAllContent(proof: CredentialProof): Promise<DeletedContent> {
     const deleted = await request<DeletedContent>("DELETE", "/api/v1/account/content", { proof });
     await forgetPendingChanges(); // changes to notes that no longer exist
+    await forgetCopy();
+    copyChanged();
     return deleted;
   },
 
   async deleteAccount(proof: CredentialProof): Promise<void> {
     await request<void>("DELETE", "/api/v1/account", { proof });
     await forgetPendingChanges();
+    await forgetCopy();
     await refreshAntiforgeryToken();
   },
 
@@ -714,7 +761,7 @@ export const outboxSender: Sender = {
     const mood = await openMoodFromDevice(entry.noteId, entry);
     const fields = await encodeNoteUpdate(entry.noteId, content, mood);
     const body = { ...fields, attachmentIds: entry.attachmentIds, expectedUpdatedAtUtc: entry.baseUpdatedAtUtc };
-    return decodeNote(await request<NoteWire>("PUT", `/api/v1/notes/${entry.noteId}`, body));
+    return changes(await decodeNote(await request<NoteWire>("PUT", `/api/v1/notes/${entry.noteId}`, body)));
   },
   async current(noteId: string): Promise<Note | null> {
     try {
@@ -730,6 +777,23 @@ export const outboxSender: Sender = {
     await request<NoteWire>("POST", "/api/v1/notes", { ...(await encodeNewNote(content, entry.kind, mood)), attachmentIds: [], kind: entry.kind });
   },
 };
+
+/** After a change this app made, the copy of every note on this device is brought up to date soon (lib/noteCopy.ts). */
+function changes<T>(value: T): T {
+  copyChanged();
+  return value;
+}
+
+/** How the copy of every note on this device fetches from the API (lib/noteCopy.ts); the requests are never kept. */
+export const copyFetcher: CopyFetcher = {
+  versions: async () =>
+    (await request<{ items: Array<{ id: string; version: string }> }>("GET", "/api/v1/notes/versions", undefined, true, false, COPY_FETCH_WAIT_MS)).items,
+  batch: (ids) => request<NoteWire[]>("POST", "/api/v1/notes/batch", { ids }, true, false, COPY_FETCH_WAIT_MS),
+  labels: () => request<LabelWire[]>("GET", "/api/v1/labels", undefined, true, false, COPY_FETCH_WAIT_MS),
+};
+
+/** A refresh of the copy gives up on a request after this long; the next refresh tries again. */
+const COPY_FETCH_WAIT_MS = 30_000;
 
 let syncListener: (() => void) | null = null;
 

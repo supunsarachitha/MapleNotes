@@ -207,6 +207,19 @@ public sealed record ImportNoteRequest(
 /// <param name="Note">The restored note, or the one the account already had.</param>
 public sealed record ImportNoteResponse(bool Imported, NoteResponse Note);
 
+/// <summary>The version of one active note (<c>GET /api/v1/notes/versions</c>).</summary>
+/// <param name="Id">Note ID.</param>
+/// <param name="Version">Changes whenever anything returned for the note changes; compare it for equality only.</param>
+public sealed record NoteVersionResponse(Guid Id, string Version);
+
+/// <summary>Every active note's version, newest note first.</summary>
+/// <param name="Items">The notes.</param>
+public sealed record NoteVersionsResponse(IReadOnlyList<NoteVersionResponse> Items);
+
+/// <summary>Notes to fetch at once (<c>POST /api/v1/notes/batch</c>).</summary>
+/// <param name="Ids">Up to 100 note IDs.</param>
+public sealed record NoteBatchRequest(IReadOnlyList<Guid> Ids);
+
 /// <summary>IDs of notes about to be restored.</summary>
 /// <param name="Ids">Up to 500 note IDs.</param>
 public sealed record ImportExistingRequest(IReadOnlyList<Guid> Ids);

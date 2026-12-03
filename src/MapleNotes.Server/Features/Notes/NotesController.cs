@@ -83,6 +83,34 @@ public sealed class NotesController(NoteService notes) : ControllerBase
         return CreatedAtAction(nameof(Get), new { id = note.Id }, note);
     }
 
+    /// <summary>Lists the version of every active note, for a device that keeps a copy of all of them.</summary>
+    /// <remarks>
+    /// Every note that is neither archived nor in the trash, of every kind, newest first. A note's version changes
+    /// whenever anything the API returns for it changes (its text, mood, pin, kind, daily day, labels or files), so a
+    /// device fetches only the notes whose version it does not have (<c>POST /api/v1/notes/batch</c>) and deletes those
+    /// no longer listed.
+    /// </remarks>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The notes' IDs and versions.</returns>
+    /// <response code="200">The versions.</response>
+    [HttpGet("versions")]
+    [ProducesResponseType<NoteVersionsResponse>(StatusCodes.Status200OK)]
+    public Task<NoteVersionsResponse> Versions(CancellationToken cancellationToken) =>
+        notes.VersionsAsync(User.GetUserId(), cancellationToken);
+
+    /// <summary>Returns several notes at once, by ID.</summary>
+    /// <remarks>Notes of this account only, in any state; IDs it does not have are left out.</remarks>
+    /// <param name="request">Up to 100 note IDs.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The notes found, newest first.</returns>
+    /// <response code="200">The notes.</response>
+    /// <response code="400">Too many IDs.</response>
+    [HttpPost("batch")]
+    [ProducesResponseType<IReadOnlyList<NoteResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public Task<IReadOnlyList<NoteResponse>> Batch(NoteBatchRequest request, CancellationToken cancellationToken) =>
+        notes.GetManyAsync(User.GetUserId(), request.Ids ?? [], cancellationToken);
+
     /// <summary>Tells which notes of an export the account already has, so restoring can skip them.</summary>
     /// <param name="request">Up to 500 note IDs.</param>
     /// <param name="cancellationToken">Cancels the request.</param>

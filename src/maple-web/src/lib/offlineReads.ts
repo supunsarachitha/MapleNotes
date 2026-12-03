@@ -1,0 +1,106 @@
+import { ApiError } from "./apiError";
+import { copyLabelsOn, copyUsable, memo, readCopy } from "./noteCopy";
+import { decodeNote, readsEndToEnd } from "./noteCrypto";
+import { noteCopyAnswer, savedAnswerCount } from "./offline";
+import type { LabelWire, Note } from "./types";
+
+// Reads that the copy of every note on this device (lib/noteCopy.ts) can answer when the server cannot. The server is
+// asked first, as always; with a copy on the device a read waits at most COPY_WAIT_MS (a search SEARCH_WAIT_MS) and
+// then the copy answers, as it does when the request fails, a proxy answers for the server, or the service worker
+// answers from one of its saved reads (which may be older or missing notes). After a request ran out of time or
+// failed, reads go straight to the copy for UNREACHABLE_MS, so a cold start offline waits once, not once per list.
+
+/** How long a read waits for the server before the copy answers. */
+export const COPY_WAIT_MS = 4_000;
+/** Searches take the server longer (it scans every note). */
+export const SEARCH_WAIT_MS = 10_000;
+/** After a failure, how long reads use the copy without asking the server. */
+export const UNREACHABLE_MS = 15_000;
+
+let unreachableUntil = 0;
+let listening = false;
+
+/** No answer, or a proxy answering for a server it cannot reach (as `isProxyFailure` in src/sw/offline.ts). */
+export function isUnreachable(status: number): boolean {
+  return status === 0 || status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 530);
+}
+
+/** The copy, with its notes opened (decrypted in memory for end-to-end accounts; never stored opened). */
+export interface OpenedCopy {
+  notes(): Promise<Note[]>;
+  note(id: string): Promise<Note | null>;
+  labels: LabelWire[];
+  labelsOn: boolean;
+}
+
+/** Returned by a copy reader that does not hold what was asked for (the archive, the trash, an archived note). */
+export const MISSING = Symbol("missing");
+
+function open(copy: NonNullable<Awaited<ReturnType<typeof readCopy>>>): OpenedCopy {
+  const keyed = readsEndToEnd() ? ":open" : ":plain";
+  const openOne = (item: (typeof copy.notes)[number]) => memo(item.id, item.version + keyed, () => decodeNote(item.wire));
+  return {
+    notes: () => Promise.all(copy.notes.map(openOne)),
+    note: async (id) => {
+      const item = copy.notes.find((candidate) => candidate.id === id);
+      return item ? openOne(item) : null;
+    },
+    labels: copy.labels,
+    labelsOn: copyLabelsOn(),
+  };
+}
+
+function listen(): void {
+  if (listening || typeof window === "undefined") return;
+  listening = true;
+  window.addEventListener("online", () => {
+    unreachableUntil = 0;
+  });
+}
+
+/** For tests. */
+export function resetReach(): void {
+  unreachableUntil = 0;
+}
+
+/**
+ * A read answered by the server when it can, by the copy otherwise. `online` gets the time it may take (undefined
+ * when there is no copy: then it behaves exactly as before). `offline` answers from the copy, or MISSING.
+ */
+export async function readWithCopy<T>(
+  online: (timeoutMs?: number) => Promise<T>,
+  offline: (copy: OpenedCopy) => Promise<T | typeof MISSING>,
+  wait = COPY_WAIT_MS,
+): Promise<T> {
+  if (!(await copyUsable())) return online();
+  listen();
+
+  const fromCopy = async (): Promise<T | typeof MISSING> => {
+    const copy = await readCopy(); // read only now: online, the notes stay in the store
+    if (!copy) return MISSING;
+    const answer = await offline(open(copy));
+    if (answer !== MISSING) noteCopyAnswer();
+    return answer;
+  };
+
+  if ((typeof navigator !== "undefined" && navigator.onLine === false) || Date.now() < unreachableUntil) {
+    const answer = await fromCopy();
+    return answer !== MISSING ? answer : online(wait);
+  }
+
+  const savedBefore = savedAnswerCount();
+  let value: T;
+  try {
+    value = await online(wait);
+  } catch (error) {
+    if (!(error instanceof ApiError) || !isUnreachable(error.status)) throw error;
+    unreachableUntil = Date.now() + UNREACHABLE_MS;
+    const answer = await fromCopy();
+    if (answer === MISSING) throw error;
+    return answer;
+  }
+  if (savedAnswerCount() === savedBefore) return value;
+  // The worker answered from a saved read: the copy is at least as complete.
+  const answer = await fromCopy();
+  return answer === MISSING ? value : answer;
+}

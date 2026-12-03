@@ -5,7 +5,7 @@ import { loadLocalKey } from "../crypto/keystore";
 import { EXPORT_PREFIX, exportResponse, registerExport } from "./exportStream";
 import { MEDIA_PREFIX, serveAttachment, type Opened, type Unlocked } from "./media";
 import { notificationFor, readPayload } from "./notify";
-import { apiKind, dropOldShells, handleApi, handleShell, isShellRequest, saveShell, type OfflineDeps, type Shell } from "./offline";
+import { apiKind, dropOldShells, handleApi, handleShell, isShellRequest, NOTE_COPY_DB, saveShell, type OfflineDeps, type Shell } from "./offline";
 
 // The app's service worker: keeps the app and what the account last read for offline reading (see offline.ts),
 // decrypts end-to-end files for the page (see media.ts) and streams exports built in the browser to disk (see
@@ -23,6 +23,12 @@ const offline: OfflineDeps = {
   caches: worker.caches,
   fetch: (request, init) => (init ? fetch(request, init) : fetch(request)),
   reach: { unreachableUntil: 0 },
+  // Finishes once the page closes its connection (it does on `versionchange`); never waits on a busy page.
+  forgetNoteCopy: () =>
+    new Promise<void>((resolve) => {
+      const request = indexedDB.deleteDatabase(NOTE_COPY_DB);
+      request.onsuccess = request.onerror = request.onblocked = () => resolve();
+    }),
 };
 
 worker.addEventListener("install", (event) =>
