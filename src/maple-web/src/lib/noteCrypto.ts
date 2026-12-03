@@ -111,10 +111,15 @@ export async function encodeNewNote(
   content: string,
   kind: NoteKind = "Note",
   mood?: NoteMood | null,
+  chosenId?: string,
 ): Promise<{ content?: string; id?: string; encrypted?: EncryptedNoteWire; mood?: NoteMood }> {
   const wanted = moodFor(kind, mood);
-  if (session?.mode !== "EndToEnd") return wanted ? { content, mood: wanted } : { content };
-  const id = uuidv7();
+  // With `chosenId`, a plain note is sent with the ID this browser chose too, so sending it again cannot add it twice.
+  if (session?.mode !== "EndToEnd") {
+    const plain = chosenId ? { id: chosenId, content } : { content };
+    return wanted ? { ...plain, mood: wanted } : plain;
+  }
+  const id = chosenId ?? uuidv7();
   return { id, encrypted: await encryptForNote(id, content, wanted) };
 }
 

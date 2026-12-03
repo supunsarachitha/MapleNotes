@@ -152,7 +152,8 @@ public sealed record EncryptedNote(byte[] Content, IReadOnlyList<EncryptedTag>? 
 /// <param name="Content">Markdown text, up to 100,000 characters. May be empty if files are attached.</param>
 /// <param name="AttachmentIds">IDs of uploaded files to attach.</param>
 /// <param name="IsPinned">Pin the note above the feed.</param>
-/// <param name="Id">For an end-to-end note: the ID the browser chose and bound into the ciphertext (UUID version 7).</param>
+/// <param name="Id">The ID the app chose (UUID version 7): required for an end-to-end note, which binds it into the
+/// ciphertext, optional for others. A note with an ID the account already has is not created again.</param>
 /// <param name="Encrypted">For an end-to-end note: the encrypted text and tags.</param>
 /// <param name="Kind">A timeline note (the default), a todo list, a quick note or a habit.</param>
 /// <param name="DailyDate">Makes a timeline note the daily note of this day; each day has at most one.</param>

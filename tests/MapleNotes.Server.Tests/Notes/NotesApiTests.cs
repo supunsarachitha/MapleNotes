@@ -282,6 +282,39 @@ public sealed class NotesApiTests : IAsyncLifetime
         await _app.DisposeAsync();
     }
 
+    [Fact]
+    public async Task A_note_sent_again_with_its_own_id_is_not_created_twice()
+    {
+        var id = Guid.CreateVersion7();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        // The first answer was lost on the way; the app sends the same note again (a daily note: its day is taken now).
+        var first = await _client.PostJsonAsync("/api/v1/notes", new CreateNoteRequest("Written on the train", Id: id, DailyDate: today));
+        var again = await _client.PostJsonAsync("/api/v1/notes", new CreateNoteRequest("Written on the train", Id: id, DailyDate: today));
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        var note = (await again.Content.ReadFromJsonAsync<NoteResponse>(ApiClient.Json, Ct))!;
+        Assert.Equal(id, note.Id);
+        Assert.Equal("Written on the train", note.Content);
+        Assert.Single((await ListAsync("/api/v1/notes?state=active")).Items);
+    }
+
+    [Fact]
+    public async Task A_note_id_must_be_a_uuid_version_7_and_not_another_accounts()
+    {
+        var mine = await CreateAsync("mine");
+        using var other = new ApiClient(_app);
+        await other.SignUpAsync("birch");
+
+        var version4 = await _client.PostJsonAsync("/api/v1/notes", new CreateNoteRequest("x", Id: Guid.NewGuid()));
+        var taken = await other.PostJsonAsync("/api/v1/notes", new CreateNoteRequest("theirs", Id: mine.Id));
+
+        Assert.Contains("id", (await version4.Content.ReadFromJsonAsync<ValidationProblemDetails>(ApiClient.Json, Ct))!.Errors.Keys);
+        Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
+        Assert.Equal("mine", (await _client.GetJsonAsync<NoteResponse>($"/api/v1/notes/{mine.Id}"))!.Content);
+    }
+
     private async Task<NoteResponse> CreateAsync(string content, bool pinned = false)
     {
         var response = await _client.PostJsonAsync("/api/v1/notes", new CreateNoteRequest(content, IsPinned: pinned));

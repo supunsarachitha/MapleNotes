@@ -65,22 +65,30 @@ public sealed class NotesController(NoteService notes) : ControllerBase
         await notes.GetDailyAsync(User.GetUserId(), date, cancellationToken) is { } note ? note : NotFound();
 
     /// <summary>Creates a note.</summary>
+    /// <remarks>
+    /// The app may choose the note's ID (<c>id</c>, a UUID version 7; required for end-to-end notes). Sending a note with
+    /// an ID the account already has creates nothing: the answer is that note, unchanged, with 200 instead of 201. So a
+    /// request whose answer was lost on the way can be sent again without adding the note twice.
+    /// </remarks>
     /// <param name="request">Text, attachment IDs and pin state.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The new note.</returns>
+    /// <response code="200">The account already has a note with this ID (sent before): that note, unchanged.</response>
     /// <response code="201">The note was created.</response>
     /// <response code="400">The text is invalid or an attachment cannot be used.</response>
-    /// <response code="409">The day already has a daily note, or the request does not match the account's encryption mode.</response>
+    /// <response code="409">The day already has a daily note, the request does not match the account's encryption mode, or another
+    /// account has a note with this ID.</response>
     /// <response code="507">The account's storage limit leaves no room for this.</response>
     [HttpPost]
+    [ProducesResponseType<NoteResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<NoteResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status507InsufficientStorage)]
     public async Task<ActionResult<NoteResponse>> Create(CreateNoteRequest request, CancellationToken cancellationToken)
     {
-        var note = await notes.CreateAsync(User.GetUserId(), request, cancellationToken);
-        return CreatedAtAction(nameof(Get), new { id = note.Id }, note);
+        var (note, created) = await notes.CreateAsync(User.GetUserId(), request, cancellationToken);
+        return created ? CreatedAtAction(nameof(Get), new { id = note.Id }, note) : Ok(note);
     }
 
     /// <summary>Lists the version of every active note, for a device that keeps a copy of all of them.</summary>

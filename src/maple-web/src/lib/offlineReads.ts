@@ -1,7 +1,7 @@
 import { ApiError } from "./apiError";
 import { copyLabelsOn, copyUsable, memo, readCopy } from "./noteCopy";
 import { decodeNote, readsEndToEnd } from "./noteCrypto";
-import { answeredFromSavedWithin, noteCopyAnswer, savedAnswerCount } from "./offline";
+import { answeredFromSavedWithin, isOffline, noteCopyAnswer, savedAnswerCount } from "./offline";
 import type { LabelWire, Note } from "./types";
 
 // Reads that the copy of every note on this device (lib/noteCopy.ts) can answer when the server cannot. The server is
@@ -59,9 +59,24 @@ function listen(): void {
   });
 }
 
-/** For tests. */
+/** For tests; also called when the server answers again (lib/api.ts). */
 export function resetReach(): void {
   unreachableUntil = 0;
+}
+
+/** A request (a read or a save) found the server unreachable: for UNREACHABLE_MS, reads and saves do not wait for it. */
+export function markUnreachable(): void {
+  listen();
+  unreachableUntil = Date.now() + UNREACHABLE_MS;
+}
+
+/**
+ * Whether the app already knows the server cannot be reached: the offline notice shows (the browser is offline, or the
+ * notes shown are saved copies), or a request found it unreachable within the last UNREACHABLE_MS. Saves that can be
+ * kept on this device are then kept at once (lib/api.ts), without waiting for the server.
+ */
+export function serverKnownUnreachable(): boolean {
+  return isOffline() || Date.now() < unreachableUntil;
 }
 
 /**
@@ -101,7 +116,7 @@ export async function readWithCopy<T>(
     value = await online(wait);
   } catch (error) {
     if (!(error instanceof ApiError) || !isUnreachable(error.status)) throw error;
-    unreachableUntil = Date.now() + UNREACHABLE_MS;
+    markUnreachable();
     const answer = await fromCopy();
     if (answer === MISSING) throw error;
     return answer;

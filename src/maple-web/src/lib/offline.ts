@@ -72,9 +72,14 @@ export function noteCopyAnswer(): void {
   changed();
 }
 
+/** Whether an answer came from the service worker's saved copies rather than from the server. */
+export function isSavedAnswer(response: Response): boolean {
+  return response.headers.get(SAVED_HEADER) === "1";
+}
+
 /** Records whether the latest answer from the API came from a saved copy. */
 export function noteApiResponse(response: Response): void {
-  const saved = response.headers.get(SAVED_HEADER) === "1";
+  const saved = isSavedAnswer(response);
   if (saved) {
     savedAnswers++;
     lastSavedAt = Date.now();
