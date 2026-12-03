@@ -1,5 +1,5 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Archive, ArchiveRestore, FileText, GripVertical, ListChecks, MoreHorizontal, Pencil, Pin, PinOff, Tag, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, CloudUpload, FileText, GripVertical, ListChecks, MoreHorizontal, Pencil, Pin, PinOff, Tag, Trash2, X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { saveErrorMessage } from "../lib/apiError";
 import { focusAtEnd, focusAtEndRef } from "../lib/focus";
@@ -327,6 +327,14 @@ export function TodoCard({ note, autoFocus = false }: { note: Note; autoFocus?: 
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
       </header>
+      {note.pending && (
+        <p
+          className="mt-0.5 inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400"
+          title="Kept on this device until the server can be reached."
+        >
+          <CloudUpload className="size-3.5" aria-hidden="true" /> Not saved yet
+        </p>
+      )}
 
       {markdown !== null && !note.isArchived ? (
         <ItemsEditor title={list.title} initial={markdown} onSave={saveMarkdown} onCancel={() => setMarkdown(null)} />

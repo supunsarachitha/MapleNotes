@@ -119,6 +119,11 @@ public static class EndToEndContent
         : IdTime(id!.Value) - nowUtc > ClientIdTolerance ? "The ID's timestamp is in the future."
         : null;
 
+    /// <summary>Whether an ID chosen by the app is a UUID version 7 (plain notes may bring one too, without the clock check).</summary>
+    /// <param name="id">The ID.</param>
+    /// <returns>True for a UUID version 7.</returns>
+    public static bool IsVersion7Id(Guid? id) => IsVersion7(id);
+
     private static bool IsVersion7(Guid? id) => id is { Version: 7 } value && (value.Variant & 0b1100) == 0b1000;
 
     private static DateTime IdTime(Guid id) =>

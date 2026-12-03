@@ -1,11 +1,13 @@
 // @vitest-environment node
 import "fake-indexeddb/auto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decryptMood, encryptNote } from "../crypto/content";
 import { importDataKey, type DataKeys } from "../crypto/datakey";
 import { fromBase64, toBase64 } from "../crypto/encoding";
 import v from "../crypto/test-vectors.json";
-import { api, outboxSender, refreshAntiforgeryToken } from "./api";
+import { api, outboxSender, refreshAntiforgeryToken, WRITE_GIVE_UP_MS, WRITE_WAIT_MS } from "./api";
+import { noteApiResponse } from "./offline";
+import { COPY_WAIT_MS, markUnreachable, resetReach } from "./offlineReads";
 import { setContentSession } from "./noteCrypto";
 import { forgetPendingChanges, keepEdit, pendingChanges, sendPendingChanges, setOutboxOwner, type Sender } from "./outbox";
 import type { Note, NoteWire } from "./types";
@@ -50,6 +52,7 @@ describe("writing offline", () => {
     setContentSession({ userId, mode: "AtRest", keys: null });
     setOutboxOwner({ userId, keepsNotes: true });
     await forgetPendingChanges();
+    resetReach(); // a failed save makes the next ones skip the server for a while
     fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockResolvedValueOnce(json({ token: "token-1", headerName: "X-XSRF-TOKEN" }));
@@ -84,10 +87,17 @@ describe("writing offline", () => {
   it("keeps changes when a proxy answers for a server that is down, but not when the server refuses them", async () => {
     fetchMock.mockResolvedValueOnce(json({ title: "Bad gateway" }, 502));
     await api.createNote("Kept", []);
+    // Cloudflare's pages for a tunnel or origin that is down (520-530) count as unreachable, as they do for reads.
+    resetReach();
+    fetchMock.mockResolvedValueOnce(new Response("<html>Error 1033</html>", { status: 530 }));
+    expect(await api.createNote("Kept behind the tunnel", [])).toMatchObject({ pending: true });
+    resetReach();
+    fetchMock.mockResolvedValueOnce(json({ title: "Server error" }, 500));
+    await expect(api.createNote("Refused", [])).rejects.toMatchObject({ status: 500 });
     fetchMock.mockResolvedValueOnce(json({ title: "Invalid" }, 400));
     await expect(api.createNote("", [])).rejects.toMatchObject({ status: 400 });
 
-    expect((await pendingChanges()).length).toBe(1);
+    expect((await pendingChanges()).length).toBe(2);
   });
 
   it("sends a new note with the ID and time it was written, once", async () => {
@@ -155,10 +165,8 @@ describe("writing offline", () => {
     const now = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-11-21T12:00:00Z"));
     try {
       const notes = [];
-      for (const text of ["First", "Second", "Third"]) {
-        fetchMock.mockImplementationOnce(offline);
-        notes.push(await api.createNote(text, []));
-      }
+      fetchMock.mockImplementationOnce(offline);
+      for (const text of ["First", "Second", "Third"]) notes.push(await api.createNote(text, [])); // then kept at once
       const pending = await pendingChanges();
       expect(pending.map((entry) => entry.noteId)).toEqual(notes.map((note) => note.id));
       expect(pending[1]!.queuedAt).toBeGreaterThan(pending[0]!.queuedAt);
@@ -172,8 +180,7 @@ describe("writing offline", () => {
     fetchMock.mockImplementationOnce(offline);
     const created = await api.createNote("Standup", [], { labelIds: ["l-work"] });
     expect(created).toMatchObject({ labelIds: ["l-work"], pending: true });
-    fetchMock.mockImplementationOnce(offline);
-    const other = await api.createNote("Retro", [], { labelIds: ["l-gone"] });
+    const other = await api.createNote("Retro", [], { labelIds: ["l-gone"] }); // kept at once: known to be offline
 
     fetchMock.mockImplementationOnce(async () => json({ imported: true, note: { ...wire(created.id, "Standup"), labelIds: ["l-work"] } }, 201));
     fetchMock.mockImplementationOnce(async () =>
@@ -182,9 +189,9 @@ describe("writing offline", () => {
     fetchMock.mockImplementationOnce(async () => json({ imported: true, note: wire(other.id, "Retro") }, 201));
     expect(await sendPendingChanges(outboxSender)).toMatchObject({ sent: 2, failed: [] });
 
-    expect(body(fetchMock.mock.calls[2]!)).toMatchObject({ id: created.id, labelIds: ["l-work"] });
-    expect(body(fetchMock.mock.calls[3]!)).toMatchObject({ id: other.id, labelIds: ["l-gone"] });
-    expect(body(fetchMock.mock.calls[4]!)).toMatchObject({ id: other.id, labelIds: [] });
+    expect(body(fetchMock.mock.calls[1]!)).toMatchObject({ id: created.id, labelIds: ["l-work"] });
+    expect(body(fetchMock.mock.calls[2]!)).toMatchObject({ id: other.id, labelIds: ["l-gone"] });
+    expect(body(fetchMock.mock.calls[3]!)).toMatchObject({ id: other.id, labelIds: [] });
     expect(await pendingChanges()).toEqual([]);
   });
 
@@ -250,11 +257,191 @@ describe("writing offline", () => {
     await vi.waitFor(async () => expect(await rawOutbox()).toBe("[]"));
 
     setOutboxOwner({ userId, keepsNotes: true });
-    fetchMock.mockImplementationOnce(offline);
-    await api.createNote("Mine again", []);
+    await api.createNote("Mine again", []); // kept at once: known to be offline
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValueOnce(json({ token: "t", headerName: "X-XSRF-TOKEN" }));
     await api.logout();
     expect(await rawOutbox()).toBe("[]");
+  });
+});
+
+/** A request that never gets an answer: like a hanging network, it only ends when it is cancelled. */
+function hang(_url: string, init?: RequestInit): Promise<Response> {
+  return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError"))));
+}
+
+describe("saving on a network that hangs or is known to be down (#208)", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    setContentSession({ userId, mode: "AtRest", keys: null });
+    setOutboxOwner({ userId, keepsNotes: true });
+    await forgetPendingChanges();
+    resetReach();
+    noteApiResponse(new Response(null, { status: 200 })); // no saved copies shown: online
+    fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockResolvedValueOnce(json({ token: "token-1", headerName: "X-XSRF-TOKEN" }));
+    await refreshAntiforgeryToken();
+    fetchMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /**
+   * Runs `save` with fake clocks once its request is on its way, and says whether it had answered before `advance` ran
+   * out (`early`). IndexedDB (fake-indexeddb) runs on setImmediate, which stays real.
+   */
+  async function timed<T>(save: () => Promise<T>, advance = WRITE_WAIT_MS): Promise<{ value: T; early: boolean }> {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    let settled = false;
+    let value: T | undefined;
+    let failed: unknown = null;
+    const calls = fetchMock.mock.calls.length;
+    const running = save().then(
+      (result) => ((value = result), (settled = true)),
+      (error: unknown) => ((failed = error), (settled = true)),
+    );
+    for (let i = 0; i < 200 && fetchMock.mock.calls.length === calls; i++) await new Promise((resolve) => setImmediate(resolve));
+    await vi.advanceTimersByTimeAsync(advance - 1);
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    const early = settled;
+    await vi.advanceTimersByTimeAsync(1);
+    vi.useRealTimers();
+    await running;
+    if (failed) throw failed;
+    return { value: value as T, early };
+  }
+
+  it("keeps a new note on the device when the save gets no answer within the deadline", async () => {
+    fetchMock.mockImplementation(hang);
+
+    const { value: created, early } = await timed(() => api.createNote("Written in airplane mode", []));
+
+    expect(early).toBe(false); // it waited for the server until the deadline, then kept the note
+    expect(created).toMatchObject({ content: "Written in airplane mode", pending: true });
+    const [entry] = await pendingChanges();
+    expect(entry).toMatchObject({ noteId: created.id, type: "create" });
+    expect(entry!.unsure).toBeDefined(); // the server may have it
+    // It was sent with the ID it keeps, and the request was cancelled (hung sockets are limited per host).
+    expect(body(fetchMock.mock.calls[0]!)).toMatchObject({ id: created.id, content: "Written in airplane mode" });
+    expect((fetchMock.mock.calls[0]![1] as RequestInit).signal?.aborted).toBe(true);
+  });
+
+  it("keeps every kind of save: edits, todo lists, quick notes, ticked items, habit marks and daily notes", async () => {
+    fetchMock.mockImplementation(hang);
+    const todo = await timed(() => api.createNote("- [ ] Milk", [], { kind: "Todo" }));
+    resetReach();
+    const quick = await timed(() => api.createNote("Call Sam", [], { kind: "Quick" }));
+    resetReach();
+    const daily = await timed(() => api.createNote("Day one", [], { dailyDate: "2026-12-03" }));
+    resetReach();
+    const habit = await import("./noteCrypto").then(({ decodeNote }) => decodeNote({ ...wire("0192f3a2-0000-7abc-8def-000000000010", "Run"), kind: "Habit" }));
+    const marked = await timed(() => api.updateNote(habit.id, "Run\n\n2026-12-03", [], habit)); // a habit mark or a ticked item: an edit
+
+    expect([todo, quick, daily, marked].map(({ early }) => early)).toEqual([false, false, false, false]);
+    expect([todo.value.kind, quick.value.kind, daily.value.dailyDate, marked.value.content]).toEqual(["Todo", "Quick", "2026-12-03", "Run\n\n2026-12-03"]);
+    expect((await pendingChanges()).map((entry) => entry.type)).toEqual(["create", "create", "create", "update"]);
+  });
+
+  it("answers even when the request ignores being cancelled", async () => {
+    fetchMock.mockImplementation(() => new Promise(() => undefined));
+
+    const { value, early } = await timed(() => api.createNote("Still saved", []));
+
+    expect(early).toBe(false);
+    expect(value.pending).toBe(true);
+  });
+
+  it("fails instead of spinning for ever when this device keeps no notes", async () => {
+    setOutboxOwner({ userId, keepsNotes: false });
+    fetchMock.mockImplementation(hang);
+
+    await expect(timed(() => api.createNote("Lost", []), WRITE_GIVE_UP_MS)).rejects.toMatchObject({ status: 0 });
+    expect(await pendingChanges()).toEqual([]);
+  });
+
+  it("keeps saves at once, without asking the server, while the app knows it is unreachable", async () => {
+    markUnreachable(); // a request just failed
+    const first = await api.createNote("Second note offline", []);
+    const seen = await import("./noteCrypto").then(({ decodeNote }) => decodeNote(wire("0192f3a2-0000-7abc-8def-000000000011", "Before")));
+    await api.updateNote(seen.id, "After", [], seen);
+    resetReach();
+    noteApiResponse(new Response(null, { status: 200, headers: { "X-Maple-Offline": "1" } })); // the offline notice shows
+    const second = await api.createNote("Third note offline", []);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect([first.pending, second.pending]).toEqual([true, true]);
+    expect((await pendingChanges()).length).toBe(3);
+
+    // Once the server answers again, saves go to it again.
+    noteApiResponse(new Response(null, { status: 200 }));
+    fetchMock.mockImplementationOnce(async (_url: string, init: RequestInit) => json(wire(body([_url, init]).id as string, "Online again"), 201));
+    expect((await api.createNote("Online again", [])).pending).toBeUndefined();
+  });
+
+  it("does not let the reminders, which have no copy here, hold up refreshing the lists", async () => {
+    markUnreachable();
+    await expect(api.reminders.list()).rejects.toMatchObject({ status: 0 });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    resetReach();
+    fetchMock.mockImplementation(hang);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const listed = api.reminders.list().catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(COPY_WAIT_MS);
+    expect(await listed).toMatchObject({ status: 0 });
+  });
+
+  it("sends a note whose save got no answer exactly once, even when the server had it", async () => {
+    fetchMock.mockImplementation(hang);
+    const { value: created } = await timed(() => api.createNote("Reached the server, answer lost", []));
+    const sentId = body(fetchMock.mock.calls[0]!).id;
+
+    // Back online: the server already has the note under the ID it was sent with, and says so.
+    fetchMock.mockReset();
+    fetchMock.mockImplementationOnce(async () => json({ imported: false, note: wire(created.id, "Reached the server, answer lost") }));
+    expect(await sendPendingChanges(outboxSender)).toMatchObject({ sent: 1, copies: 0, failed: [] });
+    expect(body(fetchMock.mock.calls[0]!)).toMatchObject({ id: sentId });
+    expect(await pendingChanges()).toEqual([]);
+
+    expect(await sendPendingChanges(outboxSender)).toMatchObject({ sent: 0 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("makes no copy of a note edited again after a save whose answer was lost", async () => {
+    const seen = await import("./noteCrypto").then(({ decodeNote }) => decodeNote(wire("0192f3a2-0000-7abc-8def-000000000012", "Before")));
+    fetchMock.mockImplementation(hang);
+    const first = await timed(() => api.updateNote(seen.id, "After", [], seen)); // reached the server; the answer did not
+    await api.updateNote(seen.id, "After, and more", [], first.value); // typed later, kept behind it
+
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce(json({ title: "This note changed since it was opened." }, 409))
+      .mockResolvedValueOnce(json(wire(seen.id, "After", "2026-10-02T10:00:00Z"))) // our own first save
+      .mockResolvedValueOnce(json(wire(seen.id, "After, and more", "2026-10-02T11:00:00Z")));
+    expect(await sendPendingChanges(outboxSender)).toMatchObject({ sent: 1, copies: 0, failed: [] });
+
+    expect(body(fetchMock.mock.calls[2]!)).toMatchObject({ content: "After, and more", expectedUpdatedAtUtc: "2026-10-02T10:00:00Z" });
+    expect(await pendingChanges()).toEqual([]);
+  });
+
+  it("sends the newer text of a new note edited again after its first save got no answer", async () => {
+    fetchMock.mockImplementation(hang);
+    const { value: created } = await timed(() => api.createNote("One", []));
+    await api.updateNote(created.id, "One and two", [], created);
+
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce(json({ imported: false, note: wire(created.id, "One", "2026-10-02T10:00:00Z") }))
+      .mockResolvedValueOnce(json(wire(created.id, "One and two", "2026-10-02T11:00:00Z")));
+    expect(await sendPendingChanges(outboxSender)).toMatchObject({ sent: 1, copies: 0, failed: [] });
+
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect([url, init.method]).toEqual([`/api/v1/notes/${created.id}`, "PUT"]);
+    expect(body(fetchMock.mock.calls[1]!)).toMatchObject({ content: "One and two", expectedUpdatedAtUtc: "2026-10-02T10:00:00Z" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -267,6 +454,7 @@ describe("writing offline with end-to-end encryption", () => {
     setContentSession({ userId, mode: "EndToEnd", keys });
     setOutboxOwner({ userId, keepsNotes: true });
     await forgetPendingChanges();
+    resetReach();
     fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockResolvedValueOnce(json({ token: "token-1", headerName: "X-XSRF-TOKEN" }));

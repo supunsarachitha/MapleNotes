@@ -134,7 +134,7 @@ public sealed class EndToEndNotesTests : IAsyncLifetime
         var badToken = await _client.PostJsonAsync("/api/v1/notes",
             new CreateNoteRequest(Id: id, Encrypted: good with { Tags = [new EncryptedTag("not a token", good.Tags![0].Name)] }));
         var created = await _client.PostJsonAsync("/api/v1/notes", new CreateNoteRequest(Id: id, Encrypted: good));
-        var duplicate = await _client.PostJsonAsync("/api/v1/notes", new CreateNoteRequest(Id: id, Encrypted: good));
+        var sentAgain = await _client.PostJsonAsync("/api/v1/notes", new CreateNoteRequest(Id: id, Encrypted: good));
         var badFilter = await _client.GetAsync("/api/v1/notes?tagToken=short");
 
         Assert.Contains("id", (await EndToEndAccount.ReadAsync<ValidationProblemDetails>(noId)).Errors.Keys);
@@ -143,7 +143,8 @@ public sealed class EndToEndNotesTests : IAsyncLifetime
         Assert.Contains("encrypted.content", (await EndToEndAccount.ReadAsync<ValidationProblemDetails>(badEnvelope)).Errors.Keys);
         Assert.Contains("encrypted.tags", (await EndToEndAccount.ReadAsync<ValidationProblemDetails>(badToken)).Errors.Keys);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, sentAgain.StatusCode); // the same note, not a second one
+        Assert.Equal(id, (await EndToEndAccount.ReadAsync<NoteResponse>(sentAgain)).Id);
         Assert.Equal(HttpStatusCode.BadRequest, badFilter.StatusCode);
     }
 
@@ -167,11 +168,9 @@ public sealed class EndToEndNotesTests : IAsyncLifetime
         var id = Guid.CreateVersion7();
 
         var encrypted = await client.PostJsonAsync("/api/v1/notes", new CreateNoteRequest(Id: id, Encrypted: _account.EncryptNote(id, "x")));
-        var ownId = await client.PostJsonAsync("/api/v1/notes", new CreateNoteRequest("plain text", Id: id));
 
         Assert.Equal(HttpStatusCode.Conflict, encrypted.StatusCode);
         Assert.Equal("This account does not use end-to-end encryption.", (await EndToEndAccount.ReadAsync<ProblemDetails>(encrypted)).Title);
-        Assert.Contains("id", (await EndToEndAccount.ReadAsync<ValidationProblemDetails>(ownId)).Errors.Keys);
     }
 
     private async Task<NoteResponse> CreateAsync(string text, bool pinned = false)

@@ -210,17 +210,26 @@ public sealed class NoteService(
     }
 
     /// <summary>Creates a note.</summary>
+    /// <remarks>
+    /// A note sent with an ID the account already has (the same request sent again, after its answer was lost on the way)
+    /// is not created twice: the note the account has is returned unchanged, with <c>Created</c> false.
+    /// </remarks>
     /// <param name="userId">The owner.</param>
     /// <param name="request">Text (plain, or encrypted by the browser), attachments and pin state.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>The new note.</returns>
+    /// <returns>The new note, or the one the account already had with this ID.</returns>
     /// <exception cref="ApiValidationException">The text is too long, empty without attachments, malformed when
     /// encrypted, or an attachment ID is not an unattached upload of this user.</exception>
     /// <exception cref="ApiProblemException">The request does not match the account's mode (plain text for an
     /// end-to-end account or the reverse), the chosen ID is taken, or the note does not fit in the account's storage
     /// limit (HTTP 507).</exception>
-    public async Task<NoteResponse> CreateAsync(Guid userId, CreateNoteRequest request, CancellationToken cancellationToken)
+    public async Task<(NoteResponse Note, bool Created)> CreateAsync(Guid userId, CreateNoteRequest request, CancellationToken cancellationToken)
     {
+        if (request.Id is { } chosen && await GetAsync(userId, chosen, cancellationToken) is { } existing)
+        {
+            return (existing, false);
+        }
+
         ValidateKinds([request.Kind]);
         if (request.DailyDate is { } day)
         {
@@ -248,7 +257,7 @@ public sealed class NoteService(
 
             if (await db.Notes.AnyAsync(n => n.Id == request.Id, cancellationToken))
             {
-                throw new ApiProblemException(StatusCodes.Status409Conflict, "A note with this ID already exists.");
+                throw NoteIdTaken();
             }
 
             note = new Note
@@ -268,15 +277,24 @@ public sealed class NoteService(
         }
         else
         {
-            if (request.Id is not null)
+            // An ID chosen by the app is optional here; it lets the app send the note again safely.
+            if (request.Id is { } plainId)
             {
-                throw new ApiValidationException("id", "Only end-to-end encrypted notes bring their own ID.");
+                if (!EndToEndContent.IsVersion7Id(plainId))
+                {
+                    throw new ApiValidationException("id", "A note's own ID must be a UUID version 7.");
+                }
+
+                if (await db.Notes.AnyAsync(n => n.Id == plainId, cancellationToken))
+                {
+                    throw NoteIdTaken();
+                }
             }
 
             var content = ValidateContent(request.Content, attachmentIds.Count);
             note = new Note
             {
-                UserId = userId, Kind = request.Kind, DailyDate = request.DailyDate, IsPinned = request.IsPinned, CreatedAtUtc = now, UpdatedAtUtc = now,
+                Id = request.Id ?? Guid.CreateVersion7(), UserId = userId, Kind = request.Kind, DailyDate = request.DailyDate, IsPinned = request.IsPinned, CreatedAtUtc = now, UpdatedAtUtc = now,
             };
             await SetContentAsync(note, content, cancellationToken);
             SetPlainMood(note, request.Mood);
@@ -307,8 +325,10 @@ public sealed class NoteService(
             throw;
         }
 
-        return await ToResponseAsync(note, cancellationToken);
+        return (await ToResponseAsync(note, cancellationToken), true);
     }
+
+    private static ApiProblemException NoteIdTaken() => new(StatusCodes.Status409Conflict, "A note with this ID already exists.");
 
     /// <summary>Returns which of the given note IDs the account already has.</summary>
     /// <param name="userId">The owner.</param>

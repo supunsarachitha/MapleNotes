@@ -50,18 +50,20 @@ import type {
   UserRole,
 } from "./types";
 import { moodAllowed } from "./types";
+import { uuidv7 } from "../crypto/encoding";
 import { ApiError, isConfirmationRequired, isEnrolmentRequired } from "./apiError";
 import { askToConfirm } from "./confirmation";
 import type { NewPasskeyWire, PasskeyAssertionWire } from "./passkeys";
-import { noteApiResponse } from "./offline";
+import { isSavedAnswer, noteApiResponse } from "./offline";
 import { calendarFromCopy, labelsFromCopy, listFromCopy, tagsFromCopy } from "./copyQuery";
 import { copyChanged, forgetCopy, type CopyFetcher } from "./noteCopy";
-import { MISSING, readWithCopy, SEARCH_WAIT_MS } from "./offlineReads";
+import { COPY_WAIT_MS, isUnreachable, markUnreachable, MISSING, readWithCopy, resetReach, SEARCH_WAIT_MS, serverKnownUnreachable } from "./offlineReads";
 import {
   canKeepOffline,
   forgetPendingChanges,
   hasPendingChange,
   keepEdit,
+  keepsChanges,
   keepNewNote,
   pendingDailyNote,
   withPendingChanges,
@@ -155,9 +157,13 @@ export async function request<T>(
   const headers: Record<string, string> = { Accept: "application/json" };
   const raw = body instanceof Blob; // sent as it is, with its own type (an image, for example)
   if (body !== undefined) headers["Content-Type"] = raw ? body.type : "application/json";
+  // `timeoutMs` covers the whole request, the antiforgery token included.
+  const deadline = timeoutMs === undefined ? undefined : Date.now() + timeoutMs;
+  const left = () => (deadline === undefined ? undefined : Math.max(0, deadline - Date.now()));
+  const unreachable = () => new ApiError(0, { title: "Cannot reach the server. Check your connection and try again." });
   if (method !== "GET") {
     try {
-      Object.assign(headers, await antiforgeryHeaders(TOKEN_WAIT_MS));
+      Object.assign(headers, await antiforgeryHeaders(Math.min(TOKEN_WAIT_MS, left() ?? TOKEN_WAIT_MS)));
     } catch {
       // Offline (the fetch failed, got no answer within TOKEN_WAIT_MS, or a proxy answered for the server, such as
       // Cloudflare's 530 with the tunnel down), the token cannot be fetched, but the service worker may still answer
@@ -168,8 +174,9 @@ export async function request<T>(
 
   // With `timeoutMs`, a request that has not been answered by then is cancelled and fails as unreachable: a network
   // that neither answers nor fails would otherwise keep the caller waiting for ever.
+  if (left() === 0) throw unreachable();
   const controller = timeoutMs === undefined ? undefined : new AbortController();
-  const timer = controller && setTimeout(() => controller.abort(), timeoutMs);
+  const timer = controller && setTimeout(() => controller.abort(), left());
   let response: Response;
   try {
     response = await fetch(path, {
@@ -180,11 +187,13 @@ export async function request<T>(
       ...(controller ? { signal: controller.signal } : {}),
     });
   } catch {
-    throw new ApiError(0, { title: "Cannot reach the server. Check your connection and try again." });
+    throw unreachable();
   } finally {
     clearTimeout(timer);
   }
   noteApiResponse(response);
+  // The server itself answered: saves stop being kept on the device without trying it (lib/offlineReads.ts).
+  if (!isUnreachable(response.status) && !isSavedAnswer(response)) resetReach();
   // The session has ended: nothing of the account stays on the device (the service worker deletes its copies too).
   if (response.status === 401 && method === "GET") void forgetCopy();
 
@@ -192,12 +201,18 @@ export async function request<T>(
     const problem = await readProblem(response);
     // A stale token (for example after the session changed in another tab): refresh once and retry.
     if (response.status === 400 && method !== "GET" && retry && problem.title?.toLowerCase().includes("antiforgery")) {
-      await refreshAntiforgeryToken();
-      return request<T>(method, path, body, false, askConfirmation);
+      try {
+        await refreshAntiforgeryToken(left());
+      } catch (error) {
+        if (deadline !== undefined && !(error instanceof ApiError)) throw unreachable(); // ran out of time
+        throw error;
+      }
+      return request<T>(method, path, body, false, askConfirmation, left());
     }
     const error = new ApiError(response.status, problem);
     if (askConfirmation && isConfirmationRequired(error) && (await askToConfirm())) {
-      return request<T>(method, path, body, retry, false);
+      // The person took their time to confirm: the request gets its whole time again.
+      return request<T>(method, path, body, retry, false, timeoutMs);
     }
     // The server started requiring a second factor while the app was open: let the app fetch the account again and
     // show the set-up screen (App.tsx) instead of failing request by request.
@@ -400,15 +415,17 @@ export const api = {
     options: { isPinned?: boolean; kind?: NoteKind; dailyDate?: string; mood?: NoteMood | null; labelIds?: string[] } = {},
   ): Promise<Note> {
     const { isPinned = false, kind = "Note", dailyDate, mood, labelIds } = options;
-    const fields = await encodeNewNote(content, kind, mood);
+    // The note's ID is chosen here and sent with it: the server answers a second send of it with the note it already
+    // has, so a send whose answer was lost, sent again later from the outbox, does not add the note twice.
+    const id = uuidv7();
+    const fields = await encodeNewNote(content, kind, mood, id);
     const labels = labelIds && labelIds.length > 0 ? { labelIds } : {};
-    try {
-      return changes(await decodeNote(await request<NoteWire>("POST", "/api/v1/notes", { ...fields, attachmentIds, isPinned, kind, dailyDate, ...labels })));
-    } catch (error) {
+    return saveOrKeep(
+      async (timeoutMs) =>
+        changes(await decodeNote(await request<NoteWire>("POST", "/api/v1/notes", { ...fields, attachmentIds, isPinned, kind, dailyDate, ...labels }, true, true, timeoutMs))),
       // Kept on this device and sent later, when the server cannot be reached (lib/outbox.ts).
-      if (error instanceof ApiError && canKeepOffline(error.status)) return keepNewNote(content, attachmentIds, options);
-      throw error;
-    }
+      (sent) => keepNewNote(content, attachmentIds, options, sent ? { id } : undefined),
+    );
   },
 
   /** How many active notes of these kinds were created on each day from `from` to `to` (yyyy-MM-dd), in a time zone. */
@@ -447,6 +464,7 @@ export const api = {
     },
     attachmentIds: string[],
     labelIds: string[] = [],
+    timeoutMs?: number,
   ): Promise<{ imported: boolean; note: Note }> {
     const body = {
       createdAtUtc: note.createdAt.toISOString(),
@@ -459,10 +477,14 @@ export const api = {
       labelIds,
     };
     const send = async (fresh: boolean) => {
-      const result = await request<{ imported: boolean; note: NoteWire }>("POST", "/api/v1/notes/import", {
-        ...body,
-        ...(await encodeImport(note.id, note.content, fresh, note.kind, note.mood)),
-      });
+      const result = await request<{ imported: boolean; note: NoteWire }>(
+        "POST",
+        "/api/v1/notes/import",
+        { ...body, ...(await encodeImport(note.id, note.content, fresh, note.kind, note.mood)) },
+        true,
+        true,
+        timeoutMs,
+      );
       return { imported: result.imported, note: changes(await decodeNote(result.note)) };
     };
     try {
@@ -524,14 +546,12 @@ export const api = {
       return kept;
     }
     // End-to-end notes that can have a mood always send one, so requests do not show which notes have one.
-    const sent = mood === undefined && readsEndToEnd() && seen && moodAllowed(seen.kind) ? (seen.mood ?? null) : mood;
-    const fields = await encodeNoteUpdate(id, content, sent);
-    try {
-      return changes(await decodeNote(await request<NoteWire>("PUT", `/api/v1/notes/${id}`, { ...fields, attachmentIds })));
-    } catch (error) {
-      if (seen && error instanceof ApiError && canKeepOffline(error.status)) return keepEdit(seen, content, attachmentIds, mood);
-      throw error;
-    }
+    const sentMood = mood === undefined && readsEndToEnd() && seen && moodAllowed(seen.kind) ? (seen.mood ?? null) : mood;
+    const fields = await encodeNoteUpdate(id, content, sentMood);
+    return saveOrKeep(
+      async (timeoutMs) => changes(await decodeNote(await request<NoteWire>("PUT", `/api/v1/notes/${id}`, { ...fields, attachmentIds }, true, true, timeoutMs))),
+      seen ? (sent) => keepEdit(seen, content, attachmentIds, mood, sent) : null,
+    );
   },
 
   async patchNote(id: string, patch: NoteChanges): Promise<Note> {
@@ -695,7 +715,7 @@ export const api = {
   },
 
   reminders: {
-    list: () => request<Reminder[]>("GET", "/api/v1/reminders"),
+    list: () => readWithoutCopy<Reminder[]>("/api/v1/reminders"),
     set: (noteId: string, at: string, timeZone: string, repeat: ReminderRepeat) =>
       request<Reminder>("PUT", `/api/v1/notes/${noteId}/reminder`, { at, timeZone, repeat }),
     remove: (noteId: string) => request<void>("DELETE", `/api/v1/notes/${noteId}/reminder`),
@@ -731,6 +751,54 @@ export const api = {
   },
 };
 
+/**
+ * A read the device keeps no copy of, under the note lists' query key (the reminders): refreshing the lists after a save
+ * waits for it (lib/queries.ts). While the server is known to be unreachable it fails at once, otherwise after
+ * COPY_WAIT_MS; the app keeps showing what it last had.
+ */
+function readWithoutCopy<T>(path: string): Promise<T> {
+  if (serverKnownUnreachable()) return Promise.reject(new ApiError(0, { title: "Cannot reach the server. Check your connection and try again." }));
+  return request<T>("GET", path, undefined, true, true, COPY_WAIT_MS);
+}
+
+/** How long a save that can be kept on this device waits for the server; after that it is kept here (lib/outbox.ts). */
+export const WRITE_WAIT_MS = 5_000;
+/** A save that cannot be kept here (a session that keeps no notes on the device) fails after this long. */
+export const WRITE_GIVE_UP_MS = 30_000;
+/** Sending a kept change gives up after this long; it stays kept and is sent again later (lib/outbox.ts). */
+export const SEND_WAIT_MS = 20_000;
+
+/**
+ * A save (a new note, or an edit: Home, todo lists, quick notes, ticked items, habit marks, daily notes) that never
+ * waits for ever. While the app knows the server cannot be reached (the offline notice shows, or a request just found
+ * it unreachable), the change is kept on this device at once (`keep(false)`: never sent). Otherwise it is sent and
+ * waits at most WRITE_WAIT_MS; with no answer by then, or an answer that the server cannot be reached, it is kept
+ * (`keep(true)`: the server may have it, which the outbox recognises). `keep` is null where nothing can be kept.
+ */
+async function saveOrKeep<T>(send: (timeoutMs: number) => Promise<T>, keep: ((sent: boolean) => Promise<T>) | null): Promise<T> {
+  if (!keep || !keepsChanges()) return withDeadline(send, WRITE_GIVE_UP_MS);
+  if (serverKnownUnreachable()) return keep(false);
+  try {
+    return await withDeadline(send, WRITE_WAIT_MS);
+  } catch (error) {
+    if (!(error instanceof ApiError) || !isUnreachable(error.status)) throw error;
+    markUnreachable(); // the next saves and reads do not wait for it again
+    return keep(true);
+  }
+}
+
+/**
+ * `send` with `ms` to finish. `request` cancels its fetch by then already; this also covers anything else on the way
+ * (encrypting, a fetch that ignores being cancelled), so the caller is answered whatever happens.
+ */
+function withDeadline<T>(send: (timeoutMs: number) => Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ApiError(0, { title: "Cannot reach the server. Check your connection and try again." })), ms);
+  });
+  return Promise.race([send(ms), late]).finally(() => clearTimeout(timer));
+}
+
 /** Sends the changes kept on this device (lib/outbox.ts) through the API. */
 export const outboxSender: Sender = {
   async create(entry: OutboxEntry, content: string): Promise<Note> {
@@ -750,22 +818,22 @@ export const outboxSender: Sender = {
     };
     const labelIds = entry.labelIds ?? [];
     try {
-      return (await api.importNote(note, entry.attachmentIds, labelIds)).note;
+      return (await api.importNote(note, entry.attachmentIds, labelIds, SEND_WAIT_MS)).note;
     } catch (error) {
       // A label deleted (on another device) while the note waited here must not keep the note itself from the server.
       if (labelIds.length === 0 || !(error instanceof ApiError) || !error.fieldError("labelIds")) throw error;
-      return (await api.importNote(note, entry.attachmentIds)).note;
+      return (await api.importNote(note, entry.attachmentIds, [], SEND_WAIT_MS)).note;
     }
   },
   async update(entry: OutboxEntry, content: string): Promise<Note> {
     const mood = await openMoodFromDevice(entry.noteId, entry);
     const fields = await encodeNoteUpdate(entry.noteId, content, mood);
     const body = { ...fields, attachmentIds: entry.attachmentIds, expectedUpdatedAtUtc: entry.baseUpdatedAtUtc };
-    return changes(await decodeNote(await request<NoteWire>("PUT", `/api/v1/notes/${entry.noteId}`, body)));
+    return changes(await decodeNote(await request<NoteWire>("PUT", `/api/v1/notes/${entry.noteId}`, body, true, true, SEND_WAIT_MS)));
   },
   async current(noteId: string): Promise<Note | null> {
     try {
-      return await decodeNote(await request<NoteWire>("GET", `/api/v1/notes/${noteId}`));
+      return await decodeNote(await request<NoteWire>("GET", `/api/v1/notes/${noteId}`, undefined, true, true, SEND_WAIT_MS));
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) return null;
       throw error;
@@ -774,7 +842,8 @@ export const outboxSender: Sender = {
   async saveCopy(entry: OutboxEntry, content: string): Promise<void> {
     // Habits keep their kind; a copy of a daily note is an ordinary note, since the day already has one.
     const mood = await openMoodFromDevice(entry.noteId, entry);
-    await request<NoteWire>("POST", "/api/v1/notes", { ...(await encodeNewNote(content, entry.kind, mood)), attachmentIds: [], kind: entry.kind });
+    const fields = await encodeNewNote(content, entry.kind, mood);
+    await request<NoteWire>("POST", "/api/v1/notes", { ...fields, attachmentIds: [], kind: entry.kind }, true, true, SEND_WAIT_MS);
   },
 };
 
