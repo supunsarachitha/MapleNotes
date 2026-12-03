@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **No more red bar at the bottom of phones:** the app gave the browser its accent colour as the theme colour, so
+  Android painted its navigation bar (back, home, recents) in Maple red, also in the dark theme. The system bars now
+  take the page background (light or dark, following the theme), as the website already did. An installed app picks
+  up the new colour from its manifest the next time the browser refreshes it.
+
 ## [1.31.1] - 2026-12-03
 
 ### Fixed

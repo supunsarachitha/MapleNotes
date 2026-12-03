@@ -6,7 +6,7 @@ import type { Accent, Theme } from "./types";
 
 const STORAGE_KEY = "maple-notes:appearance";
 
-/** Each accent's main shade (600), for swatches and the browser's theme colour. Must match index.css. */
+/** Each accent's main shade (600), for the swatches. Must match index.css. */
 export const ACCENT_COLORS: Record<Accent, string> = {
   Maple: "#8f1d21",
   Ocean: "#1d4ed8",
@@ -17,6 +17,12 @@ export const ACCENT_COLORS: Record<Accent, string> = {
   Slate: "#334155",
 };
 
+/**
+ * The page background (stone-100 light, stone-950 dark; see index.css). Phones paint their system bars (the status bar
+ * and Android's navigation bar) in the theme colour, so it matches the page instead of the accent.
+ */
+export const BAR_COLORS = { light: "#f5f5f4", dark: "#0c0a09" } as const;
+
 /** Sets the page's theme and accent now. System leaves light or dark to the device (see index.css). */
 export function applyAppearance(theme: Theme, accent: Accent): void {
   const root = document.documentElement;
@@ -25,7 +31,12 @@ export function applyAppearance(theme: Theme, accent: Accent): void {
   root.style.colorScheme = theme === "System" ? "" : theme.toLowerCase();
   if (accent === "Maple") delete root.dataset.accent;
   else root.dataset.accent = accent.toLowerCase();
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", ACCENT_COLORS[accent] ?? ACCENT_COLORS.Maple);
+  // index.html has one tag per device scheme (media query); a chosen theme gives both tags its colour.
+  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+    const scheme =
+      theme === "System" ? (meta.getAttribute("media")?.includes("dark") ? "dark" : "light") : theme === "Dark" ? "dark" : "light";
+    meta.setAttribute("content", BAR_COLORS[scheme]);
+  }
 }
 
 /** Applies the appearance remembered on this device (or the defaults); called before the app first renders. */
