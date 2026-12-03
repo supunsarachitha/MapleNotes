@@ -647,20 +647,40 @@ uses.
 
 ## Writing offline
 
-On a device that keeps notes for offline reading, a new note or new text for a note that cannot reach the server (no
-answer, or 502, 503 or 504 from a proxy) is kept in the page's IndexedDB (`maple-notes-outbox`, `src/maple-web/src/lib/outbox.ts`)
-and the save succeeds. Other changes (pinning, archiving, labels, the trash, files) still need the server. Each note
-has at most one waiting change:
+On a device that keeps notes for offline reading, a new note or new text for a note that cannot reach the server is
+kept in the page's IndexedDB (`maple-notes-outbox`, `src/maple-web/src/lib/outbox.ts`) and the save succeeds. This covers
+every save the outbox can keep: Home and daily notes, todo lists, quick notes, habits, edits, ticked items and habit
+marks (all go through `createNote`/`updateNote` in `lib/api.ts`, `saveOrKeep`). Other changes (pinning, archiving,
+labels, the trash, files) still need the server. A save never waits for ever:
 
-- **A new note** gets its ID in the browser (a UUID version 7) and keeps it. It is sent through `POST
-  /api/v1/notes/import`, which keeps the ID and the time it was written and does nothing for a note the account already
-  has, so a send whose answer was lost does not add it twice. A daily note keeps its day unless another device started
-  that day's note meanwhile, and then becomes an ordinary note.
+- **Known to be unreachable**: while the offline notice shows (the browser is offline, or the notes shown are saved
+  copies: the service worker marked an answer `X-Maple-Offline`, or the copy of every note answered), or a request found
+  the server unreachable within the last `UNREACHABLE_MS` (15 s; `serverKnownUnreachable` in `lib/offlineReads.ts`), the
+  change is kept at once, without a request. Any answer from the server itself ends that state.
+- **Otherwise** the save is sent and waits at most `WRITE_WAIT_MS` (5 s, antiforgery token included; the fetch is
+  cancelled then, since hung sockets use up Chromium's six per host). No answer by then, or an unreachable answer (no
+  answer at all, or 502-504 and Cloudflare's 520-530 from a proxy: `isUnreachable`, the same statuses as reads), keeps
+  the change and marks the server unreachable. Other refusals fail the save as before.
+- A session that keeps nothing on the device fails such a save with "Cannot reach the server" after
+  `WRITE_GIVE_UP_MS` (30 s) instead.
+
+A save that timed out may still have reached the server, so neither kind of change can be applied twice: the entry
+records that text as `unsure` (kept like the text, encrypted for end-to-end accounts). Each note has at most one
+waiting change:
+
+- **A new note** gets its ID in the browser (a UUID version 7) and keeps it; the first attempt sends it with that ID
+  too (`POST /api/v1/notes` takes an optional `id` for every account, and answers a note the account already has with
+  that note, unchanged, and 200 instead of 201). The outbox sends it through `POST /api/v1/notes/import`, which keeps the
+  ID and the time it was written and does nothing for a note the account already has, so a send whose answer was lost
+  does not add it twice. When the server already has it with the `unsure` text and the note was edited here since, the
+  newer text follows as an edit of the server's version. A daily note keeps its day unless another device started that
+  day's note meanwhile, and then becomes an ordinary note.
 - **New text for an existing note** records the note's `updatedAtUtc` as the page last saw it, and is sent with `PUT
   /api/v1/notes/{id}` and that value as `expectedUpdatedAtUtc`. The server refuses it with 409 when the note has been
   edited since. The app then fetches the note: if it already has this text (our own earlier send whose answer was
-  lost), nothing more is done; otherwise the text is saved as a separate new note, so neither version is lost, and the
-  app says so. A note deleted meanwhile (404) gets the same treatment.
+  lost), nothing more is done; if it has the `unsure` text (our own earlier send, edited again here since), the new text
+  is sent again as an edit of that version; otherwise the text is saved as a separate new note, so neither version is
+  lost, and the app says so. A note deleted meanwhile (404) gets the same treatment.
 
 Further edits of a waiting note replace its text, and while a note has a change waiting every save of it goes to the
 outbox, so changes reach the server in the order they were made. A change sent while a newer edit arrived stays as an
@@ -668,7 +688,7 @@ edit of the version the server just returned.
 
 The app sends waiting changes while it is open and the account's notes can be read (the shell is shown): at once, when
 the browser reports it is online, when the app is shown again, after a save of a note that has a waiting change, and
-every 30 seconds while anything waits. A failure to reach the server, a server error, a full account or a session
+every 30 seconds while anything waits. Each request of a send waits at most `SEND_WAIT_MS` (20 s). A failure to reach the server, a server error, a full account or a session
 that must sign in again stops the round and leaves the changes for the next one; any other refusal drops that change
 and shows the server's message. The note lists show waiting changes on the notes they belong to, and new notes at
 the top of the first page of the lists they belong in, marked "Not saved yet".

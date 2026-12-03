@@ -282,9 +282,12 @@ reading saved copies, which happens whenever the server cannot be reached, even 
 - Turn this off, or see when the copy was last updated, how many notes it holds and how much space it takes, in
   **Settings → Notes & files → Offline** (**Update now** brings it up to date at once). The switch is for this device
   only. Turning it off deletes the copy; the app then keeps only what you read recently, as before.
-- You can write new notes, todo lists and quick notes, edit notes, tick items and mark habits while offline. These
-  changes are kept on this device, marked **Not saved yet**, and saved by themselves once the server can be reached
-  again, while the app is open. Pinning, archiving, labels, the trash and adding files still need a connection.
+- You can write new notes, todo lists, quick notes and daily notes, edit notes, tick items and mark habits while
+  offline. These changes are kept on this device, marked **Not saved yet**, and saved by themselves once the server can
+  be reached again, while the app is open. While the note at the top shows, saving keeps them at once; otherwise a save
+  waits at most about 5 seconds for the server (in airplane mode some phones neither connect nor fail) and then keeps
+  the change. Each one is saved once, even if the server got it before the connection dropped. Pinning, archiving,
+  labels, the trash and adding files still need a connection.
 - If a note you edited offline was also changed on another device in the meantime, nothing is overwritten: your
   version is saved as a separate note, next to the other one, and the app tells you.
 - With end-to-end encryption, the saved copies stay encrypted. When the app opens offline, enter your password to unlock

@@ -81,7 +81,9 @@ The plaintext of a wrapped data key is exactly its 32 bytes.
 instead of `{ content }`: `id` is the UUID version 7 chosen by the browser (bound into the context above),
 `encrypted.content` the note envelope, and `encrypted.tags` the note's tags as `{ token, name }` (§4). Updates send
 `encrypted` for the note's existing ID; saving a note that the server encrypted converts it. The server checks sizes,
-headers, tokens and the ID, and answers ciphertext from an account in another mode with 409. Notes come back with
+headers, tokens and the ID, and answers ciphertext from an account in another mode with 409. An ID the account already
+has creates nothing: the answer is that note, unchanged (200, so a create whose answer was lost can be sent
+again), and an ID another account uses is refused with 409. Notes come back with
 `content: null` and `encryptedContent` set; the browser decrypts them and reads their tags from the text. Server-side
 search (`q`) never matches an end-to-end note: the browser searches instead, scanning pages of notes and returning the
 matches with the cursor to continue from, and never sends the search text.

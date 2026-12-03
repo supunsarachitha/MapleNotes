@@ -766,15 +766,27 @@ export const SEND_WAIT_MS = 20_000;
  * (`keep(true)`: the server may have it, which the outbox recognises). `keep` is null where nothing can be kept.
  */
 async function saveOrKeep<T>(send: (timeoutMs: number) => Promise<T>, keep: ((sent: boolean) => Promise<T>) | null): Promise<T> {
-  if (!keep || !keepsChanges()) return send(WRITE_GIVE_UP_MS);
+  if (!keep || !keepsChanges()) return withDeadline(send, WRITE_GIVE_UP_MS);
   if (serverKnownUnreachable()) return keep(false);
   try {
-    return await send(WRITE_WAIT_MS);
+    return await withDeadline(send, WRITE_WAIT_MS);
   } catch (error) {
     if (!(error instanceof ApiError) || !isUnreachable(error.status)) throw error;
     markUnreachable(); // the next saves and reads do not wait for it again
     return keep(true);
   }
+}
+
+/**
+ * `send` with `ms` to finish. `request` cancels its fetch by then already; this also covers anything else on the way
+ * (encrypting, a fetch that ignores being cancelled), so the caller is answered whatever happens.
+ */
+function withDeadline<T>(send: (timeoutMs: number) => Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ApiError(0, { title: "Cannot reach the server. Check your connection and try again." })), ms);
+  });
+  return Promise.race([send(ms), late]).finally(() => clearTimeout(timer));
 }
 
 /** Sends the changes kept on this device (lib/outbox.ts) through the API. */
