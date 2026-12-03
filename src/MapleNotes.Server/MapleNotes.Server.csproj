@@ -10,6 +10,7 @@
     <PackageReference Include="SQLite3MC.PCLRaw.bundle" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Scalar.AspNetCore" />
+    <PackageReference Include="SMBLibrary" />
   </ItemGroup>
 
   <!--

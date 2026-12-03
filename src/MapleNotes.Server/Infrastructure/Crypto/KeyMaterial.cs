@@ -15,6 +15,7 @@ namespace MapleNotes.Server.Infrastructure.Crypto;
 ///                          ├── two-factor key      seals authenticator secrets and keys recovery-code hashes (see TwoFactorService)
 ///                          ├── audit key           keys the HMAC hash chain of the audit log (see AuditChain)
 ///                          ├── attachment key      encrypts attachment files of accounts with encryption off
+///                          ├── backup-target key   seals the password of the SMB share backups go to (see BackupPasswordSealer)
 ///                          └── fingerprint         8 hex characters, safe to log, identifies which key is loaded
 /// </code>
 /// Every derived key uses its own HKDF "info" label, so learning one derived key reveals nothing about the others
@@ -31,6 +32,7 @@ public sealed class KeyMaterial : IDisposable
     private readonly byte[] _twoFactorKey;
     private readonly byte[] _auditKey;
     private readonly byte[] _attachmentKey;
+    private readonly byte[] _backupTargetKey;
 
     /// <summary>
     /// Derives all keys from <paramref name="masterKey"/>.
@@ -51,6 +53,7 @@ public sealed class KeyMaterial : IDisposable
         _twoFactorKey = Derive(masterKey, "maple-notes/v1/two-factor", 32);
         _auditKey = Derive(masterKey, "maple-notes/v1/audit", 32);
         _attachmentKey = Derive(masterKey, "maple-notes/v1/instance-attachment", 32);
+        _backupTargetKey = Derive(masterKey, "maple-notes/v1/backup-target", 32);
 
         var fingerprint = Derive(masterKey, "maple-notes/v1/fingerprint", 4);
         Fingerprint = Convert.ToHexStringLower(fingerprint);
@@ -91,6 +94,12 @@ public sealed class KeyMaterial : IDisposable
     public ReadOnlySpan<byte> AttachmentKey => _attachmentKey;
 
     /// <summary>
+    /// 256-bit key that seals the password of the SMB share scheduled backups are written to, so a copy of the database
+    /// alone does not reveal it (see <c>BackupPasswordSealer</c>).
+    /// </summary>
+    public ReadOnlySpan<byte> BackupTargetKey => _backupTargetKey;
+
+    /// <summary>
     /// A short, non-secret identifier of the loaded master key (8 hex characters). Logged at startup so operators
     /// can tell which key an instance runs with without exposing the key.
     /// </summary>
@@ -106,6 +115,7 @@ public sealed class KeyMaterial : IDisposable
         CryptographicOperations.ZeroMemory(_twoFactorKey);
         CryptographicOperations.ZeroMemory(_auditKey);
         CryptographicOperations.ZeroMemory(_attachmentKey);
+        CryptographicOperations.ZeroMemory(_backupTargetKey);
     }
 
     private static byte[] Derive(ReadOnlySpan<byte> masterKey, string purpose, int length)

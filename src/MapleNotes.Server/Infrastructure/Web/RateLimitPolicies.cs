@@ -56,6 +56,12 @@ public static class RateLimitPolicies
     public const string LinkPreview = "link-preview";
 
     /// <summary>
+    /// Limits backup connection tests per signed-in administrator per minute (10), so Test connection cannot be used to
+    /// scan the local network beyond port 445 at a person's pace.
+    /// </summary>
+    public const string BackupTest = "backup-test";
+
+    /// <summary>
     /// The rate-limit partition of a client address: the address itself for IPv4, and its /64 network for IPv6, which
     /// is what one client usually holds (a single home connection or server gets a whole /64), so cycling through the
     /// addresses of one network does not multiply the budget.

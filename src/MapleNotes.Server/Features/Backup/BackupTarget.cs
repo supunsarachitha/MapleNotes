@@ -21,9 +21,6 @@ public enum BackupError
     /// <summary>The session would be neither signed nor encrypted.</summary>
     NotSigned,
 
-    /// <summary>The share demands an encryption method the client does not have (AES-256 or GCM only).</summary>
-    CipherUnsupported,
-
     /// <summary>The username or password was refused, or only a guest session was offered.</summary>
     LoginFailed,
 

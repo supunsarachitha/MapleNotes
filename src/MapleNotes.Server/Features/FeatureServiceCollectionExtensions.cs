@@ -59,6 +59,11 @@ internal static class FeatureServiceCollectionExtensions
         services.AddSingleton<BackupActivity>();
         services.AddScoped<BackupStateStore>();
         services.AddScoped<BackupRunner>();
+        services.AddScoped<BackupService>();
+        services.AddSingleton<BackupLauncher>();
+        services.AddSingleton<BackupScheduleClock>();
+        services.AddSingleton<SmbTargetOptions>();
+        services.AddSingleton<IBackupTargetFactory, SmbBackupTargetFactory>();
 
         // Link previews: a client that connects only to public addresses and never follows redirects by itself.
         services.AddMemoryCache(cache => cache.SizeLimit = LinkPreviewService.CacheEntries); // every entry has size 1

@@ -9,7 +9,8 @@ high-stakes distribution.
 
 ## Rules
 
-1. **Only permissive licenses ship in the product** (the published container image and the SPA bundle).
+1. **Only permissive licenses ship in the product** (the published container image and the SPA bundle), apart from
+   the shipped exceptions recorded under [Reviewed exceptions](#reviewed-exceptions), each accepted by name and version.
 2. **Every dependency is checked before it is added**, including transitive ones, with
    `python3 scripts/check-licenses.py`. It fails on any shipped dependency outside the allowed list and on
    any denied license anywhere.
@@ -96,6 +97,33 @@ independent Argon2id) and `fake-indexeddb` (Apache-2.0; browser storage in unit 
 | Package | License | Scope | Decision |
 |---|---|---|---|
 | `lightningcss` (+ platform binaries) | MPL-2.0 | Build-time only | Accepted. Tailwind CSS and Vite run it to compile CSS; none of its code ships, only the CSS it produces. MPL-2.0 obligations apply to its own source files, which we neither modify nor distribute. |
+| `SMBLibrary` 1.5.8.1 | LGPL-3.0-or-later | **Shipped** (server) | Accepted by the owner on 2026-12-03 for the backup to an SMB share. See below. |
+
+### SMBLibrary (LGPL-3.0-or-later)
+
+- **Package:** [SMBLibrary](https://github.com/TalAloni/SMBLibrary) 1.5.8.1 by Tal Aloni, from NuGet. No dependencies on
+  .NET 10.
+- **Why:** the scheduled backup to an SMB share (NAS or Windows PC) needs an SMB2/3 client inside the container. It is
+  the only maintained, fully managed SMB2/3 client for .NET: it runs in the chiseled, read-only image without extra
+  capabilities, a shell or `smbclient`. The alternatives were a Docker CIFS volume (share credentials in the stack
+  instead of the app), a native `libsmb2` (also LGPL, plus native builds per platform) or writing our own SMB client
+  (large and security-sensitive). A commercial license from the author was the other option.
+- **How the LGPL obligations are met:**
+  - The library is used **unmodified**: the exact NuGet package, no patches, no source copied into this repository.
+  - It ships as **its own assembly**, `SMBLibrary.dll` in `/app`, loaded at run time. It is not merged, trimmed or
+    compiled into Maple Notes' own assembly, so a user can replace it with another build of the same library
+    (LGPL-3.0 section 4(d)); `MapleNotes.Server.deps.json` names it like any other package.
+  - `THIRD-PARTY-NOTICES.md` (copied into the image at `/app/licenses/`) carries the copyright notice, the full
+    LGPL-3.0 and GPL-3.0 texts and the link to the library's source (section 4(a) and (b)).
+  - Maple Notes calls only its public API, plus a read of three private fields (whether the session is signed) that
+    does not change the library.
+- **Script:** `scripts/check-licenses.py` accepts it through `SHIPPED_EXCEPTIONS`, matched on package id, version and
+  license together. Any other LGPL package, another SMBLibrary version or a changed license still fails the check until
+  it is reviewed again and recorded here.
+- **Still to check:** LGPL-3.0 section 4 also asks that the terms of the combined work allow modifying the library for
+  one's own use and reverse engineering to debug such modifications. Whether the PolyForm Noncommercial terms satisfy
+  that for every recipient is a legal question; get a lawyer's view before commercial or high-stakes distribution (as
+  for the rest of this file).
 
 ## Brand assets
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using MapleNotes.Server.Infrastructure.Configuration;
 using MapleNotes.Server.Infrastructure.Crypto;
 using MapleNotes.Server.Infrastructure.Persistence;
@@ -71,7 +72,7 @@ public sealed class BackupRunner(
                 {
                     var written = await Task.Run(() => Execute(openTarget, tag, started, staging, verify, runToken), runToken);
                     run = new BackupRun(runId, started, time.GetUtcNow().UtcDateTime, trigger, BackupOutcome.Succeeded, written.Bytes,
-                        written.Files, written.Name, written.Sha256, written.Verified, null, null, written.Warning);
+                        written.Files, written.Name, written.Sha256, written.Verified, null, null, written.Warning, FreeBytes: written.FreeBytes);
                 }
                 catch (Exception ex) when (Classify(ex, cancellationToken) is { } failure)
                 {
@@ -116,7 +117,7 @@ public sealed class BackupRunner(
         _ => (BackupError.Failed, $"The backup failed: {ex.Message}"),
     };
 
-    private sealed record Written(long Bytes, int Files, string Name, string Sha256, bool Verified, string? Warning);
+    private sealed record Written(long Bytes, int Files, string Name, string Sha256, bool Verified, string? Warning, long? FreeBytes);
 
     private Written Execute(Func<IBackupTarget> openTarget, string tag, DateTime started, string staging, bool verify, CancellationToken token)
     {
@@ -197,7 +198,17 @@ public sealed class BackupRunner(
             }
         }
 
-        return new Written(result.Bytes, result.Files, name, result.Sha256, verify, null);
+        long? freeAfter;
+        try
+        {
+            freeAfter = target.FreeBytes();
+        }
+        catch (Exception ex) when (ex is IOException or BackupTargetException)
+        {
+            freeAfter = null;
+        }
+
+        return new Written(result.Bytes, result.Files, name, result.Sha256, verify, null, freeAfter);
     }
 
     /// <summary>The server's version, written into each manifest.</summary>
@@ -208,10 +219,10 @@ public sealed class BackupRunner(
     /// <returns>The size in words.</returns>
     public static string Size(long bytes) => bytes switch
     {
-        >= 1L << 30 => $"{bytes / (double)(1L << 30):0.#} GB",
-        >= 1L << 20 => $"{bytes / (double)(1L << 20):0} MB",
-        >= 1L << 10 => $"{bytes / (double)(1L << 10):0} KB",
-        _ => $"{bytes} bytes",
+        >= 1L << 30 => string.Create(CultureInfo.InvariantCulture, $"{bytes / (double)(1L << 30):0.#} GB"),
+        >= 1L << 20 => string.Create(CultureInfo.InvariantCulture, $"{bytes / (double)(1L << 20):0} MB"),
+        >= 1L << 10 => string.Create(CultureInfo.InvariantCulture, $"{bytes / (double)(1L << 10):0} KB"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"{bytes} bytes"),
     };
 
     private static void RemoveStalePartials(IBackupTarget target, string tag, DateTime now)

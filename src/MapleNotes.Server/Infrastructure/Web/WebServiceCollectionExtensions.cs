@@ -120,6 +120,10 @@ internal static class WebServiceCollectionExtensions
             limiter.AddPolicy(RateLimitPolicies.LinkPreview, context => RateLimitPartition.GetFixedWindowLimiter(
                 context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? RateLimitPolicies.ClientPartition(context.Connection.RemoteIpAddress),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+
+            limiter.AddPolicy(RateLimitPolicies.BackupTest, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? RateLimitPolicies.ClientPartition(context.Connection.RemoteIpAddress),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
         });
 
         // Behind a reverse proxy, the client address and scheme arrive in X-Forwarded-* headers. They are trusted only

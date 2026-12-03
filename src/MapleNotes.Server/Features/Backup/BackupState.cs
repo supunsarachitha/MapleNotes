@@ -51,7 +51,9 @@ public sealed record BackupConnection(string Host, string Share, string Folder, 
 /// <param name="TimeOfDay">Daily start, <c>HH:mm</c>.</param>
 /// <param name="TimeZone">IANA zone of <paramref name="TimeOfDay"/>, stored so a later account zone change does not move it.</param>
 /// <param name="VerifyAfterUpload">Read each archive back from the share and compare hashes.</param>
-public sealed record BackupSettings(BackupConnection Connection, string? PasswordSealed, string TimeOfDay, string TimeZone, bool VerifyAfterUpload = true);
+/// <param name="SetUpAtUtc">When the backup was first set up; "no good backup for 36 hours" counts from here until the first.</param>
+public sealed record BackupSettings(
+    BackupConnection Connection, string? PasswordSealed, string TimeOfDay, string TimeZone, bool VerifyAfterUpload = true, DateTime? SetUpAtUtc = null);
 
 /// <summary>One run, as the status card lists it.</summary>
 /// <param name="Id">Run ID.</param>
@@ -68,9 +70,10 @@ public sealed record BackupSettings(BackupConnection Connection, string? Passwor
 /// <param name="Message">What went wrong, in a sentence.</param>
 /// <param name="Warning">Something to know although it succeeded (e.g. old copies could not be deleted).</param>
 /// <param name="Deleted">Old archives retention deleted after it.</param>
+/// <param name="FreeBytes">Free space on the share after it, when known.</param>
 public sealed record BackupRun(
     Guid Id, DateTime StartedAtUtc, DateTime FinishedAtUtc, BackupTrigger Trigger, BackupOutcome Outcome, long Bytes, int Files,
-    string? Name, string? Sha256, bool Verified, BackupError? Error, string? Message, string? Warning, int Deleted = 0);
+    string? Name, string? Sha256, bool Verified, BackupError? Error, string? Message, string? Warning, int Deleted = 0, long? FreeBytes = null);
 
 /// <summary>An archive this feature wrote and has not deleted, so retention may consider it.</summary>
 /// <param name="Name">File name on the share.</param>

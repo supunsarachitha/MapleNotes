@@ -44,6 +44,18 @@ public enum AuditEvent
 
     /// <summary>Someone signed out of every browser and device.</summary>
     SignedOutEverywhere,
+
+    /// <summary>
+    /// An administrator set up, changed or turned off the backup to an SMB share, tested its connection or started a
+    /// backup by hand.
+    /// </summary>
+    BackupSettingsChanged,
+
+    /// <summary>A backup to the SMB share failed.</summary>
+    BackupFailed,
+
+    /// <summary>Retention deleted old backups from the share, or found some of them missing.</summary>
+    BackupPruned,
 }
 
 /// <summary>
