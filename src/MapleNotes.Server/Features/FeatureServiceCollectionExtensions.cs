@@ -2,6 +2,7 @@ using MapleNotes.Server.Features.Admin;
 using MapleNotes.Server.Features.Attachments;
 using MapleNotes.Server.Features.Audit;
 using MapleNotes.Server.Features.Auth;
+using MapleNotes.Server.Features.Backup;
 using MapleNotes.Server.Features.Encryption;
 using MapleNotes.Server.Features.EndToEnd;
 using MapleNotes.Server.Features.Export;
@@ -54,6 +55,10 @@ internal static class FeatureServiceCollectionExtensions
         services.AddHostedService<AttachmentCleanupService>();
 
         services.AddScoped<NoteExporter>();
+
+        services.AddSingleton<BackupActivity>();
+        services.AddScoped<BackupStateStore>();
+        services.AddScoped<BackupRunner>();
 
         // Link previews: a client that connects only to public addresses and never follows redirects by itself.
         services.AddMemoryCache(cache => cache.SizeLimit = LinkPreviewService.CacheEntries); // every entry has size 1
