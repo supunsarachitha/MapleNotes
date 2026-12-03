@@ -122,8 +122,10 @@
 - **Mobile first.** Responsive design, keyboard shortcuts, and accessible menus and dialogs.
 - **Install it as an app.** Add Maple Notes to your phone's home screen, or install it on your computer, and it opens
   in its own window, with the app's name and icon (or the ones an administrator chose).
-- **Read and write offline.** On a device where you stay signed in, the app opens without a connection and shows the
-  notes you read recently, still encrypted on the device for end-to-end accounts. New notes and edits made offline are
+- **Read, search and write offline.** On a device where you stay signed in, the app keeps every note, todo list, quick
+  note, habit and budget on the device (text only, kept up to date in the background), so it opens without a
+  connection and shows and searches all of them, still encrypted on the device for end-to-end accounts; a switch in
+  Settings → Notes & files turns this off for the device. New notes and edits made offline are
   kept on the device and saved when the server can be reached again; an edit never overwrites a newer one made
   elsewhere, it is saved as a separate note instead. Signing out deletes them. It also opens offline on a network that
   hangs (a VPN or private DNS left on, Wi-Fi without internet) and when a proxy such as Cloudflare answers with an

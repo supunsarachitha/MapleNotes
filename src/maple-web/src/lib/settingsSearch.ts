@@ -81,6 +81,12 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "notes", group: "Deleting, photos and links", label: "Shrink photos before uploading", keywords: ["photos", "images", "pictures", "resize", "compress", "webp", "jpeg", "upload"] },
   { section: "notes", group: "Deleting, photos and links", label: "Photo size", keywords: ["image size", "resolution", "quality", "pixels"] },
   { section: "notes", group: "Deleting, photos and links", label: "Link previews", keywords: ["links", "url", "preview", "privacy"] },
+  {
+    section: "notes",
+    group: "Offline",
+    label: "Keep all notes on this device",
+    keywords: ["offline", "download", "sync", "airplane", "no connection", "cache", "device", "storage", "space", "update now"],
+  },
 
   // Notifications
   { section: "notifications", label: "Notifications", keywords: ["reminders", "push", "alerts", "notify", "test notification"] },

@@ -153,6 +153,13 @@ A lost or stolen phone or laptop, or a shared computer.
   - For end-to-end accounts they stay encrypted, but the device also holds the wrapped key and the Argon2id parameters,
     so whoever has it can guess the password offline, as someone with the server's data can. A strong password is the
     defence.
+  - Unless turned off for the device (Settings → Notes & files → Offline), such a device also keeps a copy of **every**
+    active note, not only those read recently, in IndexedDB ([architecture.md](architecture.md#keeping-every-note-on-the-device)),
+    exactly as the server sent it: in plain text for accounts that are off or encrypted at rest, as ciphertext for
+    end-to-end accounts, which open the notes only in memory after unlocking (searches included). Someone who gets
+    hold of the unlocked device's storage therefore gets the whole account's text, not a recent part of it. The archive,
+    the trash and files are not copied. The same events delete it: signing out (before the request is sent), another
+    account, a change of mode, a 401, turning the switch off.
   - Notes written or edited offline wait on the device under the same rules until they are sent
     ([architecture.md](architecture.md#writing-offline)): in plain text for accounts that are off or encrypted at
     rest, encrypted for the note for end-to-end accounts. Signing out deletes them too, after asking.

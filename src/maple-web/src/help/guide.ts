@@ -271,23 +271,28 @@ there too). It opens without a connection too, as the next section explains.`,
   {
     id: "offline",
     title: "Reading and writing offline",
-    body: `If you signed in with **Keep me signed in**, Maple Notes keeps a copy of what you read on this device, so it opens
-and shows those notes when your phone or computer is offline, or your server cannot be reached. A note at the top says
-when you are reading saved copies, which happens whenever the server cannot be reached, even if your device has a
-connection.
+    body: `If you signed in with **Keep me signed in**, Maple Notes keeps your notes on this device, so it opens and shows
+them when your phone or computer is offline, or your server cannot be reached. A note at the top says when you are
+reading saved copies, which happens whenever the server cannot be reached, even if your device has a connection.
 
-- What you opened recently is there: your timeline, lists and pages you looked at, your tags and labels. Searches,
-  pictures and other files need a connection.
+- **Every note is kept.** While the app is open and online, it downloads all your notes, todo lists, quick notes,
+  habits and budgets in the background and keeps them up to date, so offline you can open any of them, browse every
+  list, tag, label and day, and **search** them all, even notes you never opened on this device. The archive, the
+  trash, pictures and other files are not kept; they need a connection.
+- Turn this off, or see when the copy was last updated, how many notes it holds and how much space it takes, in
+  **Settings → Notes & files → Offline** (**Update now** brings it up to date at once). The switch is for this device
+  only. Turning it off deletes the copy; the app then keeps only what you read recently, as before.
 - You can write new notes, todo lists and quick notes, edit notes, tick items and mark habits while offline. These
   changes are kept on this device, marked **Not saved yet**, and saved by themselves once the server can be reached
   again, while the app is open. Pinning, archiving, labels, the trash and adding files still need a connection.
 - If a note you edited offline was also changed on another device in the meantime, nothing is overwritten: your
   version is saved as a separate note, next to the other one, and the app tells you.
 - With end-to-end encryption, the saved copies stay encrypted. When the app opens offline, enter your password to unlock
-  them; it is checked on this device.
+  them; it is checked on this device. Searching opens them in memory only.
 - A device that stays away from the server longer than the sign-in lasts (30 days after you last used the app, unless
   an administrator chose up to 400 in Settings → Administration) must sign in again when it is back. The saved copies
-  are deleted then; changes not saved yet are kept and saved after you sign in.
+  are deleted then; changes not saved yet are kept and saved after you sign in. Another account signing in, or a
+  change of encryption, deletes them too.
 - Signing out deletes the saved copies, and any changes not saved yet (the app asks first). A session without **Keep me
   signed in** saves nothing, so use that on a shared computer.
 - The app waits a few seconds for your server, then opens the saved copies. That also covers a phone whose network

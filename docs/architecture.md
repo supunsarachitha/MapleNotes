@@ -548,7 +548,8 @@ things in the browser's Cache Storage for when the server cannot be reached:
 - **What the account last read.** Sign-in status, note lists (including daily notes, habits and the calendar), tags,
   labels and the encryption status, exactly as the server sent them, so end-to-end notes stay encrypted. At most 300
   reads are kept, the least recently read going first. Searches, files, the session's secret, link previews and
-  administration are never kept.
+  administration are never kept. Every note besides, read or not, is kept by the page
+  (below, [Keeping every note on the device](#keeping-every-note-on-the-device)).
 
 Reads still go to the server first; the saved copy answers when the request fails, marked with
 `X-Maple-Offline: 1`, and the app then shows a notice that it is offline. The worker never answers writes; how the app
@@ -587,6 +588,57 @@ End-to-end accounts open offline on the unlock screen, because the session's sec
 the account's Argon2id parameters (from `POST /api/v1/auth/prelogin`, kept for the recorded username only) and the
 wrapped key (`GET /api/v1/account/e2ee`), which the app fetches once per visit so that they are saved. Offline, a POST
 cannot get an antiforgery token, so the app sends it without one and the worker answers it from the saved copy.
+
+## Keeping every note on the device
+
+Offline reading keeps only what was read. A device whose session was started with "keep me signed in" also keeps a
+copy of **every** active note (every kind: notes, todo lists, quick notes, habits, budgets; never the archive, the
+trash or any file), so that after a sudden loss of connection every note is there, not only those opened lately. The
+page keeps it (`src/maple-web/src/lib/noteCopy.ts`) in its own IndexedDB database, `maple-notes-copy`: each note
+exactly as `NoteResponse` came from the server, with its version, plus the label list and a status (owner, when it was
+last complete, count and approximate size). End-to-end notes therefore stay ciphertext on the device; they are opened
+only in memory, after unlocking, when a read needs them (an in-memory map keyed by note ID and version spares a second
+decryption, and is dropped with the copy).
+
+**Keeping it up to date.** `GET /api/v1/notes/versions` lists the ID and version of every active note, newest first,
+in one query. The version joins the note's `Revision` (bumped by every change to the note row: text, mood, pin,
+archive, trash, kind, daily day) with a short hash of its label and file IDs, which change without touching the row.
+The page compares it with its copy, deletes the notes no longer listed and fetches the ones that are new or changed
+with `POST /api/v1/notes/batch` (up to 100 IDs; the account's notes in any state, newest first). A refresh where
+nothing changed is therefore one small request plus the label list. Refreshes run while the app shows the account's
+notes (`lib/noteCopySync.ts`): when it starts, when the browser comes back online, when the app is shown again, two
+seconds after any change the app itself saved (a burst of edits costs one refresh), and every five minutes while it is
+shown. Automatic refreshes are throttled to one a minute and only one runs at a time; **Update now** in Settings forces
+one. The versions list is never kept by the service worker, and the copy's requests give up after 30 s; a failed
+refresh keeps the copy as it was and tries again next time.
+
+**Answering reads.** `lib/offlineReads.ts` wraps the reads the copy can answer: note lists (every state but archived
+and trash, with kinds, tags including nested ones, labels, days, cursors and searches), a note by ID, the daily note of
+a day, the calendar, and the tag and label counts. The server is asked first, as always. Once a device holds a
+complete copy, such a read waits at most 4 s (a search 10 s, since the server scans notes for it) and then the copy
+answers, as it does when the request fails, a proxy answers for the server (502-504, 520-530), or the service worker
+answers from one of its saved reads (which may be older or lack notes). After a failure reads go straight to the copy
+for 15 s (until the browser reports it is online again), so an offline start waits once. `lib/copyQuery.ts` answers
+the way the server does: newest first and then by ID, the same filters (labels set to hide notes stay out of Home and
+Quick notes while labels are on) and cursors in the server's own format (`base64url("{ticks}.{id:N}")`), so a list
+that began online continues offline and the other way round. The answers then go through the same merge with the
+outbox as the server's, so changes not sent yet show in them. The page shows the offline notice while the copy
+answers. Reads it cannot answer (the archive, the trash, an archived note) fall back to the saved reads as before.
+
+**Who keeps it.** The same rules as offline reading: only for a session started with "keep me signed in", for one
+account in one encryption mode, and only while this device's switch (Settings → Notes & files → Offline, stored in
+`localStorage` as `maple-keep-all-notes`, on unless turned off) is on. Turning the switch off, a status without that
+session or with another account or mode, a 401 on a read, signing out, signing out everywhere, deleting the account
+(before the request is sent, like the worker's copies) and deleting all content delete the database; the service
+worker deletes it as well whenever it deletes its saved reads. A refresh that was under way writes nothing more: each
+write checks, inside its transaction, that the copy still belongs to the account it started for.
+
+**Storage.** The first download asks the browser to keep the site's data under storage pressure
+(`navigator.storage.persist()`; Safari otherwise clears a site's storage after weeks without use). Settings says when
+the browser declined. A write refused for lack of room (`QuotaExceededError`) keeps what was saved and shows a message
+in Settings; the copy answers reads only once it has been complete, so a device that never had room for it keeps
+using the saved reads. Its size is shown from the length of the stored JSON, an approximation of what the browser
+uses.
 
 ## Writing offline
 
@@ -712,7 +764,8 @@ does not list.
   byte for byte.
 - **Web:** nearly 600 Vitest and Testing Library tests: the crypto against the vectors, key storage, the API boundary,
   conversion, the service worker's range decryption and offline reading (what is kept, for whom, and when it is
-  deleted), writing offline (what is kept, how it shows, sending, conflicts, encryption on the device), the browser export against the server's archives, restoring
+  deleted), keeping every note on the device (downloading, refreshing only what changed, answering lists, the
+  calendar and searches as the server would, deletion), writing offline (what is kept, how it shows, sending, conflicts, encryption on the device), the browser export against the server's archives, restoring
   those archives, Markdown safety and checkboxes ticked in notes, the composer with titles and tag suggestions, the
   caret at the end when editing, todo lists (also edited as Markdown, and reordered by drag or keyboard), quick and
   daily notes, double-tap to edit, printing a note, the note text size,

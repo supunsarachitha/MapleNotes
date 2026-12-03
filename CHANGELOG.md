@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Every note on the device for offline use:** on a device signed in with "Keep me signed in", the app downloads all
+  active notes, todo lists, quick notes, habits and budgets in the background (text only; not the archive, the trash or
+  files) and keeps them up to date, so offline every list, tag, label, day and note opens, not only those read
+  recently, and searches look through all of them. End-to-end accounts keep the notes encrypted on the device and open
+  them only in memory after unlocking. Settings → Notes & files → Offline shows when the copy was last updated, how many
+  notes it holds and roughly how much space it takes, with **Update now**, and turns it off for the device (which
+  deletes the copy). Signing out, another account, a change of encryption or an ended session delete it too. New API
+  endpoints `GET /api/v1/notes/versions` and `POST /api/v1/notes/batch` keep each refresh to one small request when
+  nothing changed (#205).
+
 ## [1.30.0] - 2026-12-02
 
 ### Added
