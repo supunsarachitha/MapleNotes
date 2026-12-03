@@ -99,7 +99,7 @@ function InsecureConnection() {
       <ul className="list-disc space-y-1 pl-5 text-sm text-stone-600 dark:text-stone-300">
         <li>
           Open {appName} through <strong>HTTPS</strong>, for example behind a reverse proxy such as Caddy, Nginx Proxy
-          Manager or Traefik (the README shows a complete setup).
+          Manager or Traefik (the project's documentation, docs/reverse-proxy.md, shows complete setups).
         </li>
         <li>
           Or, on the computer running it, open <code>http://localhost{port}</code>.

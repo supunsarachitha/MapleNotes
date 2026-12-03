@@ -64,7 +64,7 @@ The repository's `docker-compose.yml`, in full:
 #      Losing this key means losing all data: back it up separately from the data volume.
 #   3. docker compose up -d --build     then open http://localhost:8080
 #
-# All settings: see "Configuration" in README.md.
+# All settings: see docs/configuration.md.
 
 services:
   maple-notes:
@@ -274,7 +274,7 @@ certificate on your devices), and everything works. It is also in the repository
 # under the editor: MAPLE_HOSTNAME = the server's IP address (e.g. 192.168.1.20) or its local name. Caddy makes a
 # certificate for that address only. Open https://<that address>:8443 and accept the browser's warning once (the
 # authority is this server's own, not a public one). With a real domain name, use a normal reverse proxy with a public
-# certificate instead (see the README).
+# certificate instead (see docs/reverse-proxy.md).
 #
 # BACK UP THE MASTER KEY right after the first start (it encrypts everything; without it the data is lost):
 #   docker run --rm -v maple-notes-key:/key:ro alpine cat /key/master.key

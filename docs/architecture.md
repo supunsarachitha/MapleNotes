@@ -56,7 +56,7 @@ flowchart LR
 | `src/maple-web/src/pages/` | Home (with today's daily note), Todo, Quick notes, Habits (with the progress chart and a month calendar), Budgets (the list and a project's page, with its forms as bottom sheets), Archive, Tags, Trash, Settings, Help, and the sign-in, unlock and recovery screens. Settings, Budgets, Habits and Help are loaded on first use (`components/LazyPage.tsx`); the service worker saves their files with the rest of the app, so they open offline too. |
 | `tests/MapleNotes.Server.Tests/` | Unit and integration tests (xUnit v3, `WebApplicationFactory`). |
 | `scripts/` | Licence check and third-party notice generator (`check-licenses.py`, `notices/`), the instance verifier (`verify-instance.py`, tested by `test_verify_instance.py`) and the Dockerfile base-image digest refresher (`refresh-base-images.py`). |
-| `site/` | The project website, published to GitHub Pages by `.github/workflows/pages.yml` with the app's icon and the README screenshots. |
+| `site/` | The project website, published to GitHub Pages by `.github/workflows/pages.yml` with the app's icon and the screenshots in `docs/screenshots/`. |
 
 ### Request pipeline
 

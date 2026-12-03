@@ -5,7 +5,7 @@
 #      Losing this key means losing all data: back it up separately from the data volume.
 #   3. docker compose up -d --build     then open http://localhost:8080
 #
-# All settings: see "Configuration" in README.md.
+# All settings: see docs/configuration.md.
 
 services:
   maple-notes:

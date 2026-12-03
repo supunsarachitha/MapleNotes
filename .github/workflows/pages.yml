@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The icon and screenshots come from the app and the README, so the site always shows the current ones.
+      # The icon and screenshots come from the app and docs/screenshots, so the site always shows the current ones.
       - name: Assemble the site
         run: |
           mkdir -p _site/screenshots
