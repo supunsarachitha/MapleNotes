@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.31.3] - 2026-12-03
+
 ### Changed
 
+- **Community files:** a code of conduct, a contributing guide (bug reports and ideas as issues; outside pull requests
+  are not accepted for now), a security policy with private reporting through GitHub, and issue forms for bugs and
+  ideas.
 - **Documentation:** the README is now short, with the details in docs/ pages: features, installing, reverse proxy
   and HTTPS, configuration, security, backups, upgrading and development. The app, the website, the release notes and
   the scripts now point to those pages instead of the README, and the website's links and content were brought up to
@@ -1080,7 +1085,8 @@ First release.
 - **Uploaded files** are served inline only for passive media types, and always with `nosniff` and a sandboxing
   Content-Security-Policy.
 
-[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.31.2...HEAD
+[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.31.3...HEAD
+[1.31.3]: https://github.com/supunsarachitha/MapleNotes/compare/v1.31.2...v1.31.3
 [1.31.2]: https://github.com/supunsarachitha/MapleNotes/compare/v1.31.1...v1.31.2
 [1.31.1]: https://github.com/supunsarachitha/MapleNotes/compare/v1.31.0...v1.31.1
 [1.31.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.30.0...v1.31.0

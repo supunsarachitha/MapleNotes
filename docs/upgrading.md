@@ -22,6 +22,11 @@ Database migrations run automatically at startup, after an automatic backup.
 
 ## Notes for each version
 
+### From 1.31.2 to 1.31.3
+
+Nothing to do: there are no migrations, new settings or API changes. The sign-in page no longer floods the server
+with passkey requests when the quiet passkey request fails at once (for example when the app is opened by IP address).
+
 ### From 1.31.1 to 1.31.2
 
 Nothing to do: there are no migrations, new settings or API changes. On phones the system bars now take the page
