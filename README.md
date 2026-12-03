@@ -811,6 +811,12 @@ with the same command; the data volume keeps everything.
 
 Database migrations run automatically at startup, after an automatic backup.
 
+### From 1.31.0 to 1.31.1
+
+Nothing to do: there are no migrations or new settings. Saving offline on a network that hangs no longer spins. For
+API clients, `POST /api/v1/notes` takes an optional `id` (UUID version 7); sending an ID the account already has
+returns that note instead of creating another. Requests without `id` behave as before.
+
 ### From 1.30 to 1.31
 
 Nothing to do: there are no migrations or new account settings. Devices signed in with **Keep me signed in** now keep
