@@ -13,8 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   private DNS left on, Wi-Fi without internet), saving a new note, todo list, quick note or daily note, an edit, a
   ticked item or a habit mark kept loading. Saves now wait at most about 5 seconds and then keep the change on the
   device, marked Not saved yet; while the app already knows the server cannot be reached (the offline notice shows),
-  they are kept at once. Cloudflare's 520-530 error pages now count as unreachable for saves too, as they do for
-  reading. A save whose answer was lost is sent once only: the app sends new notes with their own ID, and
+  they are kept at once. The editor no longer waits for ever on refreshing the lists afterwards (the reminders had no
+  time limit), and todo lists show Not saved yet too. Cloudflare's 520-530 error pages now count as unreachable for
+  saves too, as they do for reading. A save whose answer was lost is sent once only: the app sends new notes with their own ID, and
   `POST /api/v1/notes` now takes an optional `id` (UUID version 7) for every account and answers a note the account
   already has with that note (200) instead of creating it again (#208).
 

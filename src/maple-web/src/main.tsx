@@ -6,6 +6,7 @@ import { ToastProvider } from "./components/Toaster";
 import { ApiError } from "./lib/api";
 import { applySavedAppearance } from "./lib/appearance";
 import { dropOnlineParam } from "./lib/offline";
+import { serverKnownUnreachable } from "./lib/offlineReads";
 import { queryKeys } from "./lib/queries";
 import "./index.css";
 
@@ -26,7 +27,11 @@ const queryClient: QueryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 15_000,
-      retry: (failureCount, error) => !(error instanceof ApiError && error.status >= 400 && error.status < 500) && failureCount < 2,
+      // Not again for a request the server refused, nor for one that could not reach it while that is known (offline):
+      // refreshing the lists after a save waits for every retry (lib/queries.ts).
+      retry: (failureCount, error) =>
+        !(error instanceof ApiError && ((error.status >= 400 && error.status < 500) || (error.status === 0 && serverKnownUnreachable()))) &&
+        failureCount < 2,
     },
   },
 });

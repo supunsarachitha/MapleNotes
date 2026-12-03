@@ -663,6 +663,10 @@ labels, the trash, files) still need the server. A save never waits for ever:
   the change and marks the server unreachable. Other refusals fail the save as before.
 - A session that keeps nothing on the device fails such a save with "Cannot reach the server" after
   `WRITE_GIVE_UP_MS` (30 s) instead.
+- After a save the editors refresh the lists (`useInvalidateNotes`, `lib/queries.ts`) and wait for that at most
+  `REFRESH_WAIT_MS` (2 s). Reads under the lists' query key that the device has no copy of (the reminders) wait at most
+  `COPY_WAIT_MS`, fail at once while the server is known to be unreachable and are not retried then, so a composer
+  never keeps spinning on a refresh after the change itself was saved or kept.
 
 A save that timed out may still have reached the server, so neither kind of change can be applied twice: the entry
 records that text as `unsure` (kept like the text, encrypted for end-to-end accounts). Each note has at most one
