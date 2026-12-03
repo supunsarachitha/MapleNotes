@@ -811,6 +811,12 @@ with the same command; the data volume keeps everything.
 
 Database migrations run automatically at startup, after an automatic backup.
 
+### From 1.31.1 to 1.31.2
+
+Nothing to do: there are no migrations, new settings or API changes. On phones the system bars now take the page
+background instead of the accent colour; an installed app picks up the new colour from its manifest when the browser
+refreshes it.
+
 ### From 1.31.0 to 1.31.1
 
 Nothing to do: there are no migrations or new settings. Saving offline on a network that hangs no longer spins. For
