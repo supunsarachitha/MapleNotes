@@ -206,6 +206,19 @@ describe("keeping every note on the device", () => {
     expect(await rawCopy()).toBe("[]");
   });
 
+  it("never keeps plain text for an end-to-end account while its notes are still being converted", async () => {
+    const fake = server([wire(1, "Not converted yet"), { ...wire(2, ""), content: null, encryptedContent: "AAAA" }]);
+    setCopyOwner({ ...owner, mode: "EndToEnd" });
+
+    await refreshCopy(fake.fetcher, { force: true });
+    expect(await rawCopy()).not.toContain("Not converted yet");
+    expect(await readCopy()).toBeNull(); // not complete: it answers nothing yet
+
+    fake.edit({ ...wire(1, ""), content: null, encryptedContent: "BBBB" }); // converted
+    await refreshCopy(fake.fetcher, { force: true });
+    expect((await readCopy())?.notes).toHaveLength(2);
+  });
+
   it("writes nothing more once deleted during a refresh", async () => {
     const notes = Array.from({ length: 150 }, (_, n) => wire(n + 1, `Note ${n + 1}`));
     const fake = server(notes);
@@ -283,6 +296,16 @@ describe("reading from the copy when the server cannot be reached", () => {
 
     const feed = await api.listNotes({ state: "feed" });
     expect(feed.items.map((note) => note.content)).toEqual(["Never read", "Read before"]);
+  });
+
+  it("goes straight to the copy while the service worker has just answered from its saved reads", async () => {
+    await keep([wire(1, "Lisbon trip")]);
+    fetchMock.mockResolvedValueOnce(json({ setupRequired: false, registrationOpen: false, user: null }, 200, { "X-Maple-Offline": "1" }));
+    await api.status(); // a new page's first request, answered by the worker
+
+    const found = await api.listNotes({ state: "active", q: "lisbon" });
+    expect(found.items.map((note) => note.content)).toEqual(["Lisbon trip"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1); // the search did not wait for the server
   });
 
   it("gives up on a server that does not answer, then uses the copy at once for a while", async () => {

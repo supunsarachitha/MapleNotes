@@ -610,15 +610,20 @@ notes (`lib/noteCopySync.ts`): when it starts, when the browser comes back onlin
 seconds after any change the app itself saved (a burst of edits costs one refresh), and every five minutes while it is
 shown. Automatic refreshes are throttled to one a minute and only one runs at a time; **Update now** in Settings forces
 one. The versions list is never kept by the service worker, and the copy's requests give up after 30 s; a failed
-refresh keeps the copy as it was and tries again next time.
+refresh keeps the copy as it was and tries again next time. For an end-to-end account the copy never stores a note
+that comes as plain text: while the account's notes are being converted to end-to-end encryption, the ones not
+converted yet are left out and the copy is not complete (so it answers nothing) until the conversion, whose writes each
+ask for a refresh, has reached them all.
 
 **Answering reads.** `lib/offlineReads.ts` wraps the reads the copy can answer: note lists (every state but archived
 and trash, with kinds, tags including nested ones, labels, days, cursors and searches), a note by ID, the daily note of
 a day, the calendar, and the tag and label counts. The server is asked first, as always. Once a device holds a
 complete copy, such a read waits at most 4 s (a search 10 s, since the server scans notes for it) and then the copy
 answers, as it does when the request fails, a proxy answers for the server (502-504, 520-530), or the service worker
-answers from one of its saved reads (which may be older or lack notes). After a failure reads go straight to the copy
-for 15 s (until the browser reports it is online again), so an offline start waits once. `lib/copyQuery.ts` answers
+answers from one of its saved reads (which may be older or lack notes). After a failure, and for 15 s after the worker
+answered any request from its saved copies (a new page learns that from its first requests, such as the sign-in
+status), reads go straight to the copy until the browser reports it is online again, so an offline start does not wait
+on each list. `lib/copyQuery.ts` answers
 the way the server does: newest first and then by ID, the same filters (labels set to hide notes stay out of Home and
 Quick notes while labels are on) and cursors in the server's own format (`base64url("{ticks}.{id:N}")`), so a list
 that began online continues offline and the other way round. The answers then go through the same merge with the

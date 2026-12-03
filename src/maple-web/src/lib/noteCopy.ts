@@ -143,7 +143,8 @@ export function setCopyOwner(next: (CopyOwner & { persistent: boolean; labelsOn:
     return;
   }
   if (previous && !sameOwner(previous.owner, target!.owner)) {
-    void forgetCopy();
+    // Another account or mode: start again, without waiting for the next refresh.
+    void forgetCopy().then(copyChanged);
     return;
   }
   void loadStatus();
@@ -237,6 +238,7 @@ async function writeFor(
 /** Deletes the copy from this device (the switch turned off, signing out, another account, a 401). */
 export async function forgetCopy(): Promise<void> {
   generation++;
+  lastRun = 0; // a new copy starts downloading at once, not after the throttle
   loaded = null;
   loadedLabels = null;
   decodedMemo.clear();
@@ -449,6 +451,7 @@ async function refresh(fetcher: CopyFetcher): Promise<void> {
     const gone = [...known.keys()].filter((id) => !wanted.has(id));
     const stale = versions.filter((item) => known.get(item.id)?.version !== item.version).map((item) => item.id);
     for (const id of gone) known.delete(id);
+    let waiting = 0;
     const totals = () => ({ count: known.size, bytes: [...known.values()].reduce((sum, note) => sum + note.size, 0) });
 
     if (
@@ -463,7 +466,12 @@ async function refresh(fetcher: CopyFetcher): Promise<void> {
 
     for (let start = 0; start < stale.length; start += BATCH_SIZE) {
       const ids = stale.slice(start, start + BATCH_SIZE);
-      const wires = (await fetcher.batch(ids)).filter((wire) => wanted.has(wire.id) && !wire.isArchived && !wire.trashedAtUtc);
+      const fetched = (await fetcher.batch(ids)).filter((wire) => wanted.has(wire.id) && !wire.isArchived && !wire.trashedAtUtc);
+      // While an account's notes are being converted to end-to-end encryption, the ones not converted yet still come
+      // as plain text: they are not kept (the copy must never hold plain text of an end-to-end account) and the copy is
+      // not complete until they are.
+      const wires = owner.mode === "EndToEnd" ? fetched.filter((wire) => wire.encryptedContent || wire.content === null) : fetched;
+      waiting += fetched.length - wires.length;
       const rows: StoredNote[] = wires.map((wire) => ({
         id: wire.id,
         version: wanted.get(wire.id)!,
@@ -471,7 +479,7 @@ async function refresh(fetcher: CopyFetcher): Promise<void> {
         wire,
       }));
       // Notes asked for that did not come back were archived or deleted in between: drop them; the next refresh agrees.
-      const missing = ids.filter((id) => !rows.some((row) => row.id === id));
+      const missing = ids.filter((id) => !rows.some((row) => row.id === id) && !fetched.some((wire) => wire.id === id));
       for (const row of rows) known.set(row.id, { version: row.version, size: row.size });
       for (const id of missing) known.delete(id);
       current = { ...current, ...totals(), problem: null };
@@ -488,6 +496,12 @@ async function refresh(fetcher: CopyFetcher): Promise<void> {
       changed();
     }
 
+    if (waiting > 0) {
+      // Some notes are still being converted; their conversion calls copyChanged, which refreshes again.
+      current = { ...current, ...totals(), problem: null };
+      if (await save(current)) status = current;
+      return;
+    }
     current = { ...current, ...totals(), complete: true, updatedAt: new Date().toISOString(), problem: null };
     if (await save(current)) {
       status = current;

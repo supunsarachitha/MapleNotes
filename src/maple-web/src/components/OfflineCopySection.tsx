@@ -30,7 +30,7 @@ export function OfflineCopySection() {
         }
         checked={copy.available && copy.active}
         disabled={!copy.available}
-        onChange={(on) => void setCopySwitch(on)}
+        onChange={(on) => void setCopySwitch(on).then(() => (on ? refreshCopy(copyFetcher, { force: true }) : undefined))}
       />
       {copy.available && copy.active && (
         <div className="mt-3 rounded-xl bg-stone-50 p-3 text-sm dark:bg-stone-950/60">

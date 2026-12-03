@@ -82,6 +82,10 @@ describe("the offline setting", () => {
     expect(screen.queryByText("Notes kept")).toBeNull();
     act(() => setCopyOwner(owner));
     expect(await readCopy()).toBeNull();
+
+    // On again: downloads at once, though the last refresh was moments ago.
+    await userEvent.click(screen.getByRole("switch", { name: "Keep all notes on this device" }));
+    await waitFor(() => expect(screen.getByText("Notes kept").nextElementSibling?.textContent).toBe("3"));
   });
 
   it("cannot be turned on for a session that ends with the browser", () => {

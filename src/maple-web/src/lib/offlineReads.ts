@@ -1,14 +1,15 @@
 import { ApiError } from "./apiError";
 import { copyLabelsOn, copyUsable, memo, readCopy } from "./noteCopy";
 import { decodeNote, readsEndToEnd } from "./noteCrypto";
-import { noteCopyAnswer, savedAnswerCount } from "./offline";
+import { answeredFromSavedWithin, noteCopyAnswer, savedAnswerCount } from "./offline";
 import type { LabelWire, Note } from "./types";
 
 // Reads that the copy of every note on this device (lib/noteCopy.ts) can answer when the server cannot. The server is
 // asked first, as always; with a copy on the device a read waits at most COPY_WAIT_MS (a search SEARCH_WAIT_MS) and
 // then the copy answers, as it does when the request fails, a proxy answers for the server, or the service worker
 // answers from one of its saved reads (which may be older or missing notes). After a request ran out of time or
-// failed, reads go straight to the copy for UNREACHABLE_MS, so a cold start offline waits once, not once per list.
+// failed, or the worker answered from a saved copy, reads go straight to the copy for UNREACHABLE_MS, so a cold start
+// offline waits once at most, not once per list.
 
 /** How long a read waits for the server before the copy answers. */
 export const COPY_WAIT_MS = 4_000;
@@ -83,7 +84,13 @@ export async function readWithCopy<T>(
     return answer;
   };
 
-  if ((typeof navigator !== "undefined" && navigator.onLine === false) || Date.now() < unreachableUntil) {
+  // Known to be unreachable: the browser is offline, a read just failed, or the service worker has just answered from
+  // its saved copies (each new page learns that from its first requests, such as the sign-in status).
+  if (
+    (typeof navigator !== "undefined" && navigator.onLine === false) ||
+    Date.now() < unreachableUntil ||
+    answeredFromSavedWithin(UNREACHABLE_MS)
+  ) {
     const answer = await fromCopy();
     return answer !== MISSING ? answer : online(wait);
   }

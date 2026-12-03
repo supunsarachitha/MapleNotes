@@ -589,8 +589,8 @@ export const api = {
   /** The browser's conversion of existing content after a change to or from end-to-end encryption. */
   conversion: {
     batch: (limit = 10) => request<ConversionBatch>("GET", `/api/v1/account/conversion${query({ limit })}`),
-    note: (id: string, body: { updatedAtUtc: string; content?: string; encrypted?: EncryptedNoteWire; mood?: NoteMood }) =>
-      request<void>("PUT", `/api/v1/account/conversion/notes/${id}`, body),
+    note: async (id: string, body: { updatedAtUtc: string; content?: string; encrypted?: EncryptedNoteWire; mood?: NoteMood }) =>
+      changes(await request<void>("PUT", `/api/v1/account/conversion/notes/${id}`, body)),
     attachment: (id: string, form: FormData) => sendForm("PUT", `/api/v1/account/conversion/attachments/${id}`, form),
   },
 

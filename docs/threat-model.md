@@ -156,7 +156,8 @@ A lost or stolen phone or laptop, or a shared computer.
   - Unless turned off for the device (Settings → Notes & files → Offline), such a device also keeps a copy of **every**
     active note, not only those read recently, in IndexedDB ([architecture.md](architecture.md#keeping-every-note-on-the-device)),
     exactly as the server sent it: in plain text for accounts that are off or encrypted at rest, as ciphertext for
-    end-to-end accounts, which open the notes only in memory after unlocking (searches included). Someone who gets
+    end-to-end accounts (notes still being converted to end-to-end are left out until they are), which open the notes
+    only in memory after unlocking (searches included). Someone who gets
     hold of the unlocked device's storage therefore gets the whole account's text, not a recent part of it. The archive,
     the trash and files are not copied. The same events delete it: signing out (before the request is sent), another
     account, a change of mode, a 401, turning the switch off.
