@@ -58,6 +58,11 @@ describe("TodoCard", () => {
     expect(screen.getByRole("checkbox", { name: "maple syrup" })).toBeChecked();
   });
 
+  it("marks a list kept on this device as not saved yet", () => {
+    renderWith(<TodoCard note={{ ...list, pending: true }} />);
+    expect(screen.getByRole("article")).toHaveTextContent("Not saved yet");
+  });
+
   it("ticks, adds, edits and removes items, saving the list as Markdown", async () => {
     const update = vi.spyOn(api, "updateNote").mockImplementation(async (id, content) => ({ ...list, id, content }));
     const user = userEvent.setup();

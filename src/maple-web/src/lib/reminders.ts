@@ -1,13 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toZone } from "../export/zone";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { currentTimeZone } from "./dates";
+import { serverKnownUnreachable } from "./offlineReads";
 import { queryKeys } from "./queries";
 import type { Reminder, ReminderRepeat } from "./types";
 
-/** The account's reminders (on notes that are neither archived nor in the trash), soonest first. */
+/**
+ * The account's reminders (on notes that are neither archived nor in the trash), soonest first. Not tried again while
+ * the server is known to be unreachable: refreshing the lists after a save waits for this query (lib/queries.ts).
+ */
 export function useReminders() {
-  return useQuery({ queryKey: queryKeys.reminders, queryFn: api.reminders.list, staleTime: 60_000 });
+  return useQuery({
+    queryKey: queryKeys.reminders,
+    queryFn: api.reminders.list,
+    staleTime: 60_000,
+    retry: (failureCount, error) =>
+      !serverKnownUnreachable() && !(error instanceof ApiError && error.status >= 400 && error.status < 500) && failureCount < 2,
+  });
 }
 
 /** One note's reminder, from the account's list. */
