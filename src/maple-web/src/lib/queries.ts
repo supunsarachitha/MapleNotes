@@ -73,15 +73,29 @@ export function useLabels(kinds: NoteKind[], enabled = true) {
   return useQuery({ queryKey: queryKeys.labelList(kinds), queryFn: () => api.labels.list(kinds), staleTime: 30_000, enabled });
 }
 
-/** Refreshes every note list, the tag list and the label counts after a change. */
+/**
+ * How long a save waits for the lists to refresh before it finishes anyway. Some reads under "notes" have no copy on
+ * the device and no deadline (reminders), and on a network that neither answers nor fails they never finish; the
+ * composer would then spin for ever although the note was saved or kept on the device. The lists still refresh when
+ * the answers come.
+ */
+export const REFRESH_WAIT_MS = 2_000;
+
+/** Refreshes every note list, the tag list and the label counts after a change; resolves at most REFRESH_WAIT_MS later. */
 export function useInvalidateNotes() {
   const client = useQueryClient();
-  return () =>
-    Promise.all([
+  return (): Promise<void> => {
+    const refreshed = Promise.all([
       client.invalidateQueries({ queryKey: queryKeys.notes }),
       client.invalidateQueries({ queryKey: queryKeys.tags }),
       client.invalidateQueries({ queryKey: queryKeys.labels }),
-    ]);
+    ]).then(() => undefined);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, REFRESH_WAIT_MS);
+    });
+    return Promise.race([refreshed, late]).finally(() => clearTimeout(timer));
+  };
 }
 
 /** Every habit, active or archived, oldest first: the Habits page shows them all at once. */
