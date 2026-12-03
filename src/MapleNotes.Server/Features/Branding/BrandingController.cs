@@ -78,7 +78,7 @@ public sealed class BrandingController(InstanceSettingsService settings) : Contr
             ["scope"] = "/",
             ["display"] = "standalone",
             ["background_color"] = "#f5f5f4",
-            ["theme_color"] = "#8f1d21",
+            ["theme_color"] = "#f5f5f4", // the page background, so the phone's system bars blend in (not the accent)
             ["icons"] = icons,
         };
         Response.Headers.CacheControl = "no-cache"; // the name and icon can change at any time
