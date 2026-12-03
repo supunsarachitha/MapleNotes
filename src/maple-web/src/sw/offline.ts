@@ -60,7 +60,12 @@ export interface OfflineDeps {
   fetch: (request: Request, init?: { signal?: AbortSignal }) => Promise<Response>;
   /** Until when (`Date.now()`) the server counts as unreachable, after a request ran out of time. */
   reach?: { unreachableUntil: number };
+  /** Deletes the page's copy of every note (lib/noteCopy.ts), whenever the saved reads are deleted. */
+  forgetNoteCopy?: () => Promise<void>;
 }
+
+/** The page's copy of every note (COPY_DB in lib/noteCopy.ts), an IndexedDB database the worker deletes with its own. */
+export const NOTE_COPY_DB = "maple-notes-copy";
 
 /**
  * Answers from a proxy rather than the app's server: bad gateway, unavailable, gateway timeout, Cloudflare's 520-530
@@ -128,8 +133,9 @@ export function apiKind(request: Request, origin: string): ApiKind | null {
   if (request.method !== "GET") return null;
   if (path === "/api/v1/auth/status") return "status";
   if (path === SESSION_KEY) return "session-key";
-  // Searches are left out: each one is a new address, and they would push out the lists that were read.
-  if (url.searchParams.has("q")) return null;
+  // Searches are left out: each one is a new address, and they would push out the lists that were read. The versions
+  // list only serves to bring the page's copy of every note up to date, so an old one is no use.
+  if (url.searchParams.has("q") || path === "/api/v1/notes/versions") return null;
   return SAVED_READS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`)) ? "read" : null;
 }
 
@@ -146,9 +152,9 @@ async function readOwner(cache: Cache): Promise<Owner | null> {
 const sameOwner = (a: Owner | null, b: Owner | null) =>
   a !== null && b !== null && a.userId === b.userId && a.username === b.username && a.mode === b.mode;
 
-/** Deletes every saved read and the owner with them. */
+/** Deletes every saved read and the owner with them, and the page's copy of every note. */
 export async function forgetSavedReads(deps: OfflineDeps): Promise<void> {
-  await deps.caches.delete(DATA_CACHE);
+  await Promise.all([deps.caches.delete(DATA_CACHE), deps.forgetNoteCopy?.()]);
 }
 
 /** A saved response, marked as such; the body and headers are the server's. */

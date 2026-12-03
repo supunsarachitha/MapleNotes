@@ -25,6 +25,7 @@ import {
 } from "../lib/types";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { MenuOrderEditor } from "./MenuOrderEditor";
+import { OfflineCopySection } from "./OfflineCopySection";
 import { StickerPacksSetting } from "./StickerPacksSetting";
 import { useToast } from "./Toaster";
 import { Section, Switch, cn } from "./ui";
@@ -424,6 +425,8 @@ export function NotesFilesSection() {
           )}
         </div>
       </Section>
+
+      <OfflineCopySection />
 
       <ConfirmDialog
         open={confirmPreviews}

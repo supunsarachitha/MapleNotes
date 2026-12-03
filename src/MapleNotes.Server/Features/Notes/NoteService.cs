@@ -143,6 +143,60 @@ public sealed class NoteService(
         return note is null ? null : await ToResponseAsync(note, cancellationToken);
     }
 
+    /// <summary>
+    /// The version of every active note of the user, newest first, for a device that keeps a copy of all of them. The
+    /// version joins the note's revision (bumped by every change to the note itself) with its labels and files, which
+    /// change without one.
+    /// </summary>
+    /// <param name="userId">The owner.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The IDs and versions.</returns>
+    public async Task<NoteVersionsResponse> VersionsAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var rows = await db.Notes.AsNoTracking()
+            .Where(n => n.UserId == userId && n.ArchivedAtUtc == null && n.TrashedAtUtc == null)
+            .OrderByDescending(n => n.CreatedAtUtc)
+            .ThenByDescending(n => n.Id)
+            .Select(n => new { n.Id, n.Revision, Labels = n.Labels.Select(l => l.Id).ToList(), Files = n.Attachments.Select(a => a.Id).ToList() })
+            .AsSplitQuery()
+            .ToListAsync(cancellationToken);
+        return new NoteVersionsResponse(rows.Select(row => new NoteVersionResponse(row.Id, Version(row.Revision, row.Labels, row.Files))).ToList());
+    }
+
+    /// <summary>Returns several of the user's notes, in any state; IDs the user does not have are left out.</summary>
+    /// <param name="userId">The owner.</param>
+    /// <param name="ids">At most <see cref="MaxPageSize"/> note IDs.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The notes, newest first.</returns>
+    /// <exception cref="ApiValidationException">Too many IDs.</exception>
+    public async Task<IReadOnlyList<NoteResponse>> GetManyAsync(Guid userId, IReadOnlyList<Guid> ids, CancellationToken cancellationToken)
+    {
+        if (ids.Count > MaxPageSize)
+        {
+            throw new ApiValidationException("ids", $"Ask for at most {MaxPageSize} notes at a time.");
+        }
+
+        var wanted = ids.Distinct().ToList();
+        var found = await WithDetails(db.Notes.AsNoTracking().Where(n => n.UserId == userId && wanted.Contains(n.Id)))
+            .OrderByDescending(n => n.CreatedAtUtc)
+            .ThenByDescending(n => n.Id)
+            .ToListAsync(cancellationToken);
+        var notes = new List<NoteResponse>(found.Count);
+        foreach (var note in found)
+        {
+            notes.Add(await ToResponseAsync(note, cancellationToken));
+        }
+
+        return notes;
+    }
+
+    private static string Version(int revision, List<Guid> labels, List<Guid> files)
+    {
+        var parts = string.Join(',', labels.Order().Select(id => id.ToString("N"))) + ";" + string.Join(',', files.Order().Select(id => id.ToString("N")));
+        var digest = SHA256.HashData(Encoding.UTF8.GetBytes(parts));
+        return $"{revision}.{Convert.ToHexStringLower(digest.AsSpan(0, 6))}";
+    }
+
     /// <summary>Returns the user's daily note of a day.</summary>
     /// <param name="userId">The owner.</param>
     /// <param name="date">The day.</param>

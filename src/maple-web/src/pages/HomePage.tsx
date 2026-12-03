@@ -1,4 +1,4 @@
-import { CalendarDays, Hash, Maximize2, Paperclip, Pin, Plus, Search, Tag, X } from "lucide-react";
+import { CalendarDays, CloudOff, Hash, Maximize2, Paperclip, Pin, Plus, Search, Tag, X } from "lucide-react";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Composer } from "../components/Composer";
 import { FeatureOff } from "../components/FeatureOff";
@@ -10,6 +10,8 @@ import { NoteCard } from "../components/NoteCard";
 import { useDailyTemplate, useTodaysNote } from "../lib/daily";
 import { formatDate, parseDateKey } from "../lib/dates";
 import { useEnabledKinds } from "../lib/kinds";
+import { useCopyState } from "../lib/noteCopy";
+import { useOffline } from "../lib/offline";
 import { usePreferences } from "../lib/preferences";
 import { useLabels } from "../lib/queries";
 import { Link, useLocation } from "../lib/router";
@@ -109,6 +111,24 @@ function LabelNotes({ id }: { id: string }) {
   );
 }
 
+/**
+ * Says, while offline, that a search looked through the copy of every note kept on this device (lib/noteCopy.ts),
+ * and that the archive is not part of it.
+ */
+function OfflineSearchNote() {
+  const offline = useOffline();
+  const copy = useCopyState();
+  if (!offline || !copy.active || !copy.complete) return null;
+  return (
+    <p role="status" className="-mt-2 mb-4 flex items-start gap-2 text-sm text-stone-600 dark:text-stone-300">
+      <CloudOff className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <span>
+        Offline: searching the {copy.count === 1 ? "1 note" : `${copy.count.toLocaleString()} notes`} saved on this device.
+      </span>
+    </p>
+  );
+}
+
 /** Home: today's note, the composer, pinned notes and the feed; or, with ?tag=, ?q=, ?day= or ?label=, the matching notes. */
 export function HomePage() {
   const { params } = useLocation();
@@ -143,6 +163,7 @@ export function HomePage() {
     return (
       <>
         <FilterHeader icon={tag ? Hash : Search} label={tag ? tag : `“${q}”`} />
+        {q && <OfflineSearchNote />}
         <NoteList
           key={`${tag}|${q}`}
           state="active"

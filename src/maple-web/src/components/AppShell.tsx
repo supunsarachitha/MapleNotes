@@ -9,6 +9,8 @@ import { useEnabledKinds } from "../lib/kinds";
 import { MENU_INFO, menuOrder, type MenuItemId } from "../lib/menu";
 import { onlineAddress, serverUnreachable, useOffline } from "../lib/offline";
 import { usePendingCount } from "../lib/outbox";
+import { useNoteCopySync } from "../lib/noteCopySync";
+import { useCopyState } from "../lib/noteCopy";
 import { useOutboxSync } from "../lib/outboxSync";
 import { usePreferences } from "../lib/preferences";
 import { useAuthStatus, useLabels, useSignedOut, useTags } from "../lib/queries";
@@ -210,7 +212,11 @@ function OfflineNotice() {
   const offline = useOffline();
   const pending = usePendingCount();
   const keepsChanges = useAuthStatus().data?.sessionPersistent === true;
+  const copy = useCopyState();
   if (!offline && pending === 0) return null;
+  // With every note kept on this device (lib/noteCopy.ts), all of them can be read and searched.
+  const readable =
+    copy.active && copy.complete ? "Every note is saved on this device, so you can read and search all of them." : "You can read notes you opened recently on this device.";
   const waiting = pending === 1 ? "1 note has changes waiting to be saved." : `${pending} notes have changes waiting to be saved.`;
   return (
     <p
@@ -222,7 +228,7 @@ function OfflineNotice() {
         {!offline
           ? `Saving changes made offline. ${waiting}`
           : keepsChanges
-            ? `You are offline. You can read notes you opened recently on this device. New notes and edits are kept here and saved when you are back online.${pending > 0 ? ` ${waiting}` : ""}`
+            ? `You are offline. ${readable} New notes and edits are kept here and saved when you are back online.${pending > 0 ? ` ${waiting}` : ""}`
             : "You are offline. You can read notes you opened recently on this device; changes cannot be saved until you are back online."}
         {offline && serverUnreachable() && (
           <>
@@ -299,6 +305,7 @@ function SettingsButton({ className }: { className?: string }) {
 export function AppShell({ user, children }: { user: User; children: ReactNode }) {
   // The shell shows only once the account's notes can be read and written, which sending changes made offline needs.
   useOutboxSync(true);
+  useNoteCopySync(true);
   useStayOnHome();
   const { appName } = useBranding();
   const { path } = useLocation();

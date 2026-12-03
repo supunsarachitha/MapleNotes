@@ -91,7 +91,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: "appearance", title: "Appearance", summary: "Light or dark, the accent colour, the first day of the week and the menu's text size.", icon: Palette },
   { id: "menu", title: "Side menu", summary: "Which pages the menu shows, in what order, and the calendar.", icon: PanelLeft },
   { id: "writing", title: "Writing", summary: "Titles, dates, editing, daily notes, moods and stickers.", icon: PenLine },
-  { id: "notes", title: "Notes & files", summary: "The trash, photo uploads and link previews.", icon: FileStack },
+  { id: "notes", title: "Notes & files", summary: "The trash, photo uploads, link previews and keeping notes offline.", icon: FileStack },
   { id: "notifications", title: "Notifications", summary: "Reminders as notifications on this device and your others.", icon: Bell },
   { id: "budgets", title: "Budgets", summary: "Your currency and how forecasts are worked out.", icon: Wallet, feature: "budgets" },
   { id: "labels", title: "Labels", summary: "Coloured labels for your notes.", icon: Tag },

@@ -14,6 +14,7 @@ import { onFirstWorkerControl, registerServiceWorker } from "./lib/mediaWorker";
 import { forgetMode, TrustedModeContext, useTrustedMode } from "./lib/modeRecord";
 import { setContentSession } from "./lib/noteCrypto";
 import { useOffline } from "./lib/offline";
+import { forgetCopy, setCopyOwner } from "./lib/noteCopy";
 import { setOutboxOwner } from "./lib/outbox";
 import { hasWebCrypto } from "./lib/secureContext";
 import { queryKeys, useAuthStatus, useSignedOut } from "./lib/queries";
@@ -200,6 +201,9 @@ export function App() {
     if (!signedOut) return;
     setContentSession(null);
     setOutboxOwner(null);
+    // The server says no one is signed in here (the session ended): the copy of every note goes, as the worker's do.
+    setCopyOwner(null);
+    void forgetCopy();
     void e2ee.forget();
   }, [signedOut]);
 
@@ -288,6 +292,14 @@ export function App() {
   setContentSession({ userId: user.id, mode: trusted?.mode ?? user.encryptionMode, keys: keys.status === "unlocked" ? keys.keys : null });
   // Only a device that keeps notes for offline reading keeps changes made offline, under the same rules.
   setOutboxOwner({ userId: user.id, keepsNotes: status.data.sessionPersistent === true });
+  // The same rules decide whether this device keeps a copy of every note (lib/noteCopy.ts), with its own switch.
+  setCopyOwner({
+    userId: user.id,
+    username: user.username,
+    mode: user.encryptionMode,
+    persistent: status.data.sessionPersistent === true,
+    labelsOn: user.preferences.labels,
+  });
 
   return (
     <TrustedModeContext.Provider value={trusted}>

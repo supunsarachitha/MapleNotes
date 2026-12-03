@@ -49,9 +49,36 @@ function fromProxy(status: number): boolean {
   return status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 530);
 }
 
+let savedAnswers = 0;
+let lastSavedAt = 0;
+
+/** How many answers from the API so far came from the service worker's saved copies (lib/offlineReads.ts compares). */
+export function savedAnswerCount(): number {
+  return savedAnswers;
+}
+
+/**
+ * Whether the latest answer from the API was a saved copy and came within `ms`: the service worker could not reach
+ * the server just now (it waits for it, so a page that has only just opened learns it from the status).
+ */
+export function answeredFromSavedWithin(ms: number): boolean {
+  return showingSaved && Date.now() - lastSavedAt < ms;
+}
+
+/** Records that the page answered a read from the copy of every note kept on this device (lib/noteCopy.ts). */
+export function noteCopyAnswer(): void {
+  if (showingSaved) return;
+  showingSaved = true;
+  changed();
+}
+
 /** Records whether the latest answer from the API came from a saved copy. */
 export function noteApiResponse(response: Response): void {
   const saved = response.headers.get(SAVED_HEADER) === "1";
+  if (saved) {
+    savedAnswers++;
+    lastSavedAt = Date.now();
+  }
   // A proxy's error page for a request the worker keeps no copy of (reminders, for example) does not mean the server
   // answered again: with the tunnel down, it would otherwise hide the offline notice the saved notes came with.
   if (!saved && fromProxy(response.status)) return;

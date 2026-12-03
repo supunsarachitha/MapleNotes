@@ -136,6 +136,21 @@ describe("offline reading in the service worker", () => {
     expect(t.saved()).not.toContain("/api/v1/notes?state=active");
   });
 
+  it("deletes the page's copy of every note whenever it deletes its saved reads, and never keeps the versions list", async () => {
+    const forgetNoteCopy = vi.fn(async () => undefined);
+    t.deps.forgetNoteCopy = forgetNoteCopy;
+    await t.send("/api/v1/auth/status"); // a first owner: whatever was there before is not vouched for
+    await t.send("/api/v1/auth/status");
+    expect(forgetNoteCopy).toHaveBeenCalledTimes(1);
+    expect(apiKind(new Request(url("/api/v1/notes/versions")), ORIGIN)).toBeNull();
+
+    t.routes.set("GET /api/v1/auth/status", status({ user: user("u2"), sessionPersistent: true }));
+    await t.send("/api/v1/auth/status");
+    expect(forgetNoteCopy).toHaveBeenCalledTimes(2);
+    await t.send("/api/v1/auth/logout", { method: "POST" }).catch(() => undefined);
+    expect(forgetNoteCopy).toHaveBeenCalledTimes(3);
+  });
+
   it("deletes what it saved when a read gets 401", async () => {
     await t.send("/api/v1/auth/status");
     await t.send("/api/v1/notes?state=active");
