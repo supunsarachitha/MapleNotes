@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem privately
+    url: https://github.com/supunsarachitha/MapleNotes/security/advisories/new
+    about: Never open a public issue for a security problem.
+  - name: Documentation
+    url: https://github.com/supunsarachitha/MapleNotes/tree/main/docs
+    about: Installing, configuration, backups, upgrading and security.

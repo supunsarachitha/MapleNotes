@@ -1,0 +1,25 @@
+name: Feature idea
+description: Suggest something new or a change to how Maple Notes works.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: Check the [roadmap](https://github.com/supunsarachitha/MapleNotes/blob/main/docs/roadmap.md) first; it lists what is already planned.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: The task or problem, and why it matters to you.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How it could work. On a phone, on a computer, or both?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today instead
