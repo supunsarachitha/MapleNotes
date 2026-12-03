@@ -2,7 +2,7 @@
 """Checks that a Maple Notes instance serves the genuine web app of a release.
 
 Every release on GitHub carries build-manifest.json, the SHA-256 hash of each file of the built web app, signed by the
-repository's CI (check the signature with cosign, see "Checking the web app" in the README). This script downloads
+repository's CI (check the signature with cosign, see "Checking the web app" in docs/security.md). This script downloads
 every file in that manifest from the instance and compares the hashes. It runs outside the browser, so a server that
 changes the app cannot change the result, unlike the in-app check in Settings → About.
 

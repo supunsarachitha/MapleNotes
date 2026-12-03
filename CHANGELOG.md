@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Documentation:** the README is now short, with the details in docs/ pages: features, installing, reverse proxy
+  and HTTPS, configuration, security, backups, upgrading and development. The app, the website, the release notes and
+  the scripts now point to those pages instead of the README, and the website's links and content were brought up to
+  date.
+
 ## [1.31.2] - 2026-12-03
 
 ### Fixed

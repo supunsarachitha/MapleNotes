@@ -1,7 +1,7 @@
 # Maple Notes: notes for working on this repository
 
 A self-hosted notes app: an ASP.NET Core server (`src/MapleNotes.Server`, .NET 10, SQLite with SQLCipher) serving a React
-web app (`src/maple-web`, Vite, TypeScript). One Docker container. Read `README.md` for features, `docs/architecture.md`
+web app (`src/maple-web`, Vite, TypeScript). One Docker container. Read `docs/features.md` for features, `docs/architecture.md`
 for how the parts fit, `docs/e2ee-spec.md` and `docs/threat-model.md` before touching anything security-relevant, and
 `docs/roadmap.md` for the numbered list of features still missing.
 
@@ -44,7 +44,7 @@ Work goes on a release branch from `main` named `release-x.y.z` (new feature: mi
 version in `Directory.Build.props`, `Dockerfile` (`org.opencontainers.image.version`), `src/maple-web/package.json` and
 the two version fields at the top of `src/maple-web/package-lock.json`. Add a dated section to `CHANGELOG.md` (Keep a
 Changelog, with the compare links at the bottom) and, when users or API clients must know something, a "From x to y"
-note under Upgrading in `README.md`. Do not open pull requests unless asked.
+note in `docs/upgrading.md`. Do not open pull requests unless asked.
 
 ## Conventions
 

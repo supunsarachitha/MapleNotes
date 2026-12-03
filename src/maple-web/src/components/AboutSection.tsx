@@ -4,6 +4,7 @@ import { type AppVerification, isIntact, verifyApp } from "../lib/verifyApp";
 import { Button, ErrorMessage, Section } from "./ui";
 
 const RELEASES_URL = "https://github.com/supunsarachitha/MapleNotes/releases";
+const CHECK_GUIDE_URL = "https://github.com/supunsarachitha/MapleNotes/blob/main/docs/security.md#checking-the-web-app";
 
 /** Settings → About: the version this server runs and "Verify this app" (lib/verifyApp.ts). */
 export function AboutSection() {
@@ -24,7 +25,11 @@ export function AboutSection() {
         <a href={RELEASES_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2">
           release on GitHub
         </a>
-        , with the script described in the README under “Checking the web app”.
+        , with the script described under{" "}
+        <a href={CHECK_GUIDE_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+          “Checking the web app”
+        </a>{" "}
+        in the documentation.
       </p>
       <div className="mt-3">
         <Button variant="secondary" disabled={check.isPending} onClick={() => check.mutate()}>

@@ -354,8 +354,8 @@ key, nobody can recover your notes. On a new device, you unlock your notes by en
 End-to-end encryption keeps your notes safe from the server, but your browser still loads the app from it. **Verify
 this app** in [Settings → About](/settings/about) compares the files your browser loaded with the list published for
 this version. It finds files changed on the way, but a server that was taken over could fake it too. Whoever runs the
-server, or anyone you trust, can run the stronger check from the README, "Checking the web app", which compares the
-server's files with the signed list of the release on GitHub.`,
+server, or anyone you trust, can run the stronger check from the documentation, "Checking the web app" in
+docs/security.md, which compares the server's files with the signed list of the release on GitHub.`,
   },
   {
     id: "account",

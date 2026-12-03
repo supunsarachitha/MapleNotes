@@ -176,6 +176,6 @@ jobs:
         run: |
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
-              --notes "See [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md). The web app's signed build manifest is attached; see \"Checking the web app\" in the README."
+              --notes "See [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md). The web app's signed build manifest is attached; see \"Checking the web app\" in docs/security.md (https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/security.md#checking-the-web-app)."
           fi
           gh release upload "$TAG" build-manifest.json build-manifest.json.sigstore.json --repo "$GITHUB_REPOSITORY" --clobber
