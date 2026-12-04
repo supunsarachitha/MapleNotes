@@ -22,6 +22,15 @@ Database migrations run automatically at startup, after an automatic backup.
 
 ## Notes for each version
 
+### From 1.31 to 1.32
+
+Nothing to do: there are no migrations, and the backup state is kept in the existing instance settings. The nightly
+backup to a folder is optional and stays off until you set `MAPLE_BACKUP_DIR` and mount a folder there (for a NAS, an
+SMB share as a `cifs` volume; the commented lines in the Portainer stack and `docker-compose.yml` show how, see
+[Backups](backups.md)). Then turn it on in Settings → Administration → **Backup to a folder**. For API clients: new
+administrator endpoints under `/api/v1/admin/backup`, and the status reply has a `backupProblem` field for
+administrators.
+
 ### From 1.31.2 to 1.31.3
 
 Nothing to do: there are no migrations, new settings or API changes. The sign-in page no longer floods the server

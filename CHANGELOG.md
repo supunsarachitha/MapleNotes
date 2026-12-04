@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-03
+
 ### Added
 
 - **Nightly backup of the whole server to a folder:** Settings → Administration → **Backup to a folder**. Docker
@@ -1104,7 +1106,8 @@ First release.
 - **Uploaded files** are served inline only for passive media types, and always with `nosniff` and a sandboxing
   Content-Security-Policy.
 
-[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.31.3...HEAD
+[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.32.0...HEAD
+[1.32.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.31.3...v1.32.0
 [1.31.3]: https://github.com/supunsarachitha/MapleNotes/compare/v1.31.2...v1.31.3
 [1.31.2]: https://github.com/supunsarachitha/MapleNotes/compare/v1.31.1...v1.31.2
 [1.31.1]: https://github.com/supunsarachitha/MapleNotes/compare/v1.31.0...v1.31.1
