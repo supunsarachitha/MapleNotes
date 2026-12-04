@@ -95,6 +95,13 @@ Everything Maple Notes does, feature by feature. The in-app Help explains how to
   and what administrators changed, for 180 days. Its entries are hash-chained under a key derived from the master key,
   so an edit or deletion made directly in the database shows up when an administrator presses **Check the log**, and
   they can also be written to standard output for a log collector. Administrators never see anyone's notes.
+- **Nightly backup of the whole server.** Administrators can have every account's notes and files, the settings and
+  the audit log copied every night to a folder that Docker mounts, such as a shared folder on a NAS (Settings →
+  Administration → **Backup to a folder**). Each copy is one archive with a SHA-256 list, read back and checked after
+  writing; 7 daily, 4 weekly and 12 monthly copies are kept, and only files Maple Notes wrote are ever deleted.
+  **Check folder**, **Back up now** and **Stop** are on the card, with the last good copy and the next run. When
+  backups fail twice or for 36 hours, administrators see a banner and get a notification. The master key is never in a
+  copy. See [Backups](backups.md#nightly-backup-to-a-folder).
 - **Checkable releases.** Each release publishes a signed list of the web app's file hashes, and a script checks
   that an instance serves exactly those files; Settings → About runs a quick version of the check in the browser.
 - **Mobile first.** Responsive design, keyboard shortcuts, and accessible menus and dialogs.

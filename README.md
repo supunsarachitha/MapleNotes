@@ -58,7 +58,7 @@ Details, `docker run` and Portainer stacks: [Installing Maple Notes](docs/instal
 | [Reverse proxy and HTTPS](docs/reverse-proxy.md) | Caddy and Nginx Proxy Manager setups. |
 | [Configuration](docs/configuration.md) | Every environment variable, with its default. |
 | [Security](docs/security.md) | The security model, forgotten passwords, checking an image and the web app. |
-| [Backups](docs/backups.md) | Backing up and restoring an account or a whole instance. |
+| [Backups](docs/backups.md) | Backing up and restoring an account or a whole instance, and the nightly backup to a NAS folder. |
 | [Upgrading](docs/upgrading.md) | How to upgrade, and the notes for each version. |
 | [Development](docs/development.md) | Running from source, tests and the tech stack. |
 | [Architecture](docs/architecture.md) | Design, file formats and cryptography. |

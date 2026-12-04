@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Nightly backup of the whole server to a folder:** Settings → Administration → **Backup to a folder**. Docker
+  mounts a folder into the container, usually a shared folder on a NAS (an SMB share as a `cifs` volume; commented
+  lines are ready in the Portainer stack and `docker-compose.yml`), and `MAPLE_BACKUP_DIR` names it. Every night at
+  the time you choose (03:00 in your time zone at first) Maple Notes writes one archive with the database, the files,
+  the key ring and a SHA-256 list, reads it back to check it, and keeps 7 daily, 4 weekly and 12 monthly copies,
+  deleting only files it wrote. The card shows whether the folder is connected and its free space, the last good copy
+  and the next run, with **Check folder**, **Back up now** and **Stop**. After two failures in a row or 36 hours
+  without a good copy, administrators see a banner and get a notification (at most daily, and once when it works
+  again). The master key is never in a copy; restoring is by hand, as docs/backups.md describes. The share's address
+  and password stay in the Docker or Portainer settings.
+
 ## [1.31.3] - 2026-12-03
 
 ### Changed

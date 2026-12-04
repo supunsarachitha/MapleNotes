@@ -291,6 +291,25 @@ An endpoint already registered by another account moves to the caller only when 
 (one browser used by two accounts in turn). Someone who learned the endpoint address alone gets 409, and the other
 account keeps its device.
 
+### The nightly backup folder
+
+The nightly backup (`MAPLE_BACKUP_DIR`) adds no new network protocol to the app: Docker or the host mounts the share
+(SMB/CIFS) and Maple Notes only writes files into a folder. The share's address and password live in the Docker or
+Portainer configuration (an environment variable of the stack, or a root-only credentials file on the host), never in
+the database or the app, so neither a copy of the database nor an administrator session reveals them, and the app
+cannot be pointed at another server.
+
+Each archive holds the encrypted database, the encrypted key ring and the attachment files as they are stored (so the
+same protection as a [copy of the volume](#a-copy-of-the-disk-volume-or-backups-without-the-master-key)); the master
+key is never in it. Anyone who can read the share therefore learns what a copy of the volume reveals, and nothing more
+without the master key. The archives are not signed: their SHA-256 lists catch damage, not a deliberate change by
+someone who can write to the share.
+
+The share is writable from the server, so someone who takes over the server (or the container) can delete or
+overwrite the copies there. Use a NAS account limited to that folder and keep NAS snapshots or a recycle bin out of
+the server's reach. Maple Notes itself deletes only archives it wrote (its instance tag and run history), and
+reports archives that disappeared by other means in the audit log.
+
 ## What the server sees in end-to-end mode
 
 | Visible to the server | Hidden from it |
@@ -359,6 +378,8 @@ encrypted ([e2ee-spec.md](e2ee-spec.md) §4a).
   its signature first (`cosign verify`, see [Checking an image](security.md#checking-an-image)): it proves the image was built by this
   repository's CI from `main` or a release tag, not pushed by someone who only got hold of the registry.
 - Keep the instance up to date, and rotate old backups: they keep deleted accounts and pre-switch content.
+- For the nightly backup to a NAS share, use a NAS account that can reach only that folder, and turn on NAS
+  snapshots or the recycle bin, so copies survive someone who takes over the server.
 
 **Users**
 - Use end-to-end encryption if you do not fully trust whoever runs the server or its storage.

@@ -18,6 +18,7 @@ All settings are environment variables.
 | `MAPLE_AUDIT_STDOUT` | `false` | Also write every audit log entry to standard output as one JSON line (`"type":"maple-audit"`), for syslog or a SIEM. |
 | `MAPLE_LINK_PREVIEWS` | `true` | Let accounts turn on link previews, for which the server fetches linked pages (public addresses only). Set to `false` to keep the server from fetching anything. |
 | `MAPLE_PUSH_CONTACT` | the project page | A `mailto:` or `https:` address the push services (Google, Apple, Mozilla, Microsoft) can use to reach whoever runs this server about its reminder notifications. |
+| `MAPLE_BACKUP_DIR` | — | Folder in the container for the nightly backup of the whole server, usually a NAS share Docker mounts there, e.g. `/app/backup-target` (see [Nightly backup to a folder](backups.md#nightly-backup-to-a-folder)). Absolute, and outside `MAPLE_DATA_DIR`. Unset: Settings → Administration → Backup to a folder says it is not set up. The folder is never created: if it is missing or read-only, the card says **Backup folder not connected**. |
 | `MAPLE_API_DOCS` | `false` | Publish the OpenAPI document (`/openapi/v1.json`) and API reference (`/scalar`). |
 | `ASPNETCORE_HTTP_PORTS` | `8080` | Port inside the container. |
 | `AllowedHosts` | `*` | Restrict accepted host names, e.g. `notes.example.com`. |
