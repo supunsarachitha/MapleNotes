@@ -38,7 +38,8 @@ Features most note apps have.
 
 ## Backup and data
 
-16. Automatic scheduled backups, for example a nightly export to a folder or to S3.
+16. Automatic backups to cloud storage, for example S3. (Nightly backups of the whole server to a folder, such as a NAS
+    share Docker mounts, are in Settings → Administration.)
 17. Import from other apps: Google Keep (Takeout), Evernote (`.enex`), Standard Notes, Joplin and Simplenote. Today a
     restore reads Maple Notes and Falcon Notes exports and single Markdown, text and JSON files.
 18. Export of one note, or a selection, as a file (Markdown or text). (Printing a note, which also saves it as a PDF,

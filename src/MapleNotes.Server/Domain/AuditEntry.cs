@@ -44,6 +44,18 @@ public enum AuditEvent
 
     /// <summary>Someone signed out of every browser and device.</summary>
     SignedOutEverywhere,
+
+    /// <summary>
+    /// An administrator turned the scheduled backup to the backup folder on or off, changed its time, checked the folder
+    /// or started a backup by hand.
+    /// </summary>
+    BackupSettingsChanged,
+
+    /// <summary>A backup to the backup folder failed.</summary>
+    BackupFailed,
+
+    /// <summary>Retention deleted old backups from the backup folder, or found some of them missing.</summary>
+    BackupPruned,
 }
 
 /// <summary>

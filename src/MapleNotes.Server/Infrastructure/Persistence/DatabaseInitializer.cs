@@ -71,17 +71,28 @@ internal sealed partial class DatabaseInitializer(
         Directory.CreateDirectory(options.BackupsDirectory);
         var label = UnsafeFileNameCharacters().Replace(reason, "-");
         var path = Path.Combine(options.BackupsDirectory, $"maple-{time.GetUtcNow():yyyyMMdd-HHmmss}-{label}.db");
-
-        using (var source = new SqliteConnection(SqlCipherConnectionString.Build(options.DatabasePath, keys.DatabaseKey, pooling: false)))
-        using (var target = new SqliteConnection(SqlCipherConnectionString.Build(path, keys.DatabaseKey, pooling: false)))
-        {
-            source.Open();
-            target.Open();
-            source.BackupDatabase(target);
-        }
-
+        WriteSnapshot(options, keys, path);
         PruneBackups();
         return path;
+    }
+
+    /// <summary>
+    /// Writes a consistent copy of the live database to <paramref name="path"/> with SQLite's online backup API, while
+    /// the server keeps running. The copy is encrypted with the same key as the database. Nothing is pruned: the
+    /// scheduled backup stages its copy outside the <c>maple-*.db</c> pattern, so it never pushes out the copies taken
+    /// before upgrades.
+    /// </summary>
+    /// <param name="options">Where the database is.</param>
+    /// <param name="keys">The database key.</param>
+    /// <param name="path">The file to write; it is replaced if it exists.</param>
+    public static void WriteSnapshot(MapleOptions options, KeyMaterial keys, string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var source = new SqliteConnection(SqlCipherConnectionString.Build(options.DatabasePath, keys.DatabaseKey, pooling: false));
+        using var target = new SqliteConnection(SqlCipherConnectionString.Build(path, keys.DatabaseKey, pooling: false));
+        source.Open();
+        target.Open();
+        source.BackupDatabase(target);
     }
 
     private void PruneBackups()

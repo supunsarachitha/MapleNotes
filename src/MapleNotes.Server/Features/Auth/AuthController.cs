@@ -37,12 +37,13 @@ namespace MapleNotes.Server.Features.Auth;
 /// <param name="sessions">The server-side sessions (signed-in devices).</param>
 /// <param name="secondFactor">The second-factor rule.</param>
 /// <param name="devices">Sign-ins from new devices.</param>
+/// <param name="backups">The backup's health, for administrators' status.</param>
 [ApiController]
 [Route("api/v1/auth")]
 [Produces("application/json")]
 public sealed class AuthController(
     AccountService accounts, InstanceSettingsService instanceSettings, IAntiforgery antiforgery, TimeProvider time, MapleOptions options,
-    AuditLog audit, SessionService sessions, SecondFactorPolicy secondFactor, SignInDevices devices)
+    AuditLog audit, SessionService sessions, SecondFactorPolicy secondFactor, SignInDevices devices, Backup.BackupStateStore backups)
     : ControllerBase
 {
     /// <summary>Returns the visitor's sign-in state and what the instance allows.</summary>
@@ -70,7 +71,11 @@ public sealed class AuthController(
             await instanceSettings.GetAppNameAsync(cancellationToken) ?? InstanceSettingsService.DefaultAppName,
             iconVersion is null ? null : $"/api/v1/branding/icon?v={iconVersion}");
         var version = current is null ? null : typeof(AuthController).Assembly.GetName().Version?.ToString(3);
-        return new AuthStatusResponse(setupRequired, registrationOpen, current, options.LinkPreviews, branding, version, persistent);
+        var backupProblem = current?.Role == UserRole.Admin
+            ? Backup.BackupService.Problem(
+                await backups.GetSettingsAsync(cancellationToken), await backups.GetRunsAsync(cancellationToken), time.GetUtcNow().UtcDateTime)
+            : null;
+        return new AuthStatusResponse(setupRequired, registrationOpen, current, options.LinkPreviews, branding, version, persistent, backupProblem);
     }
 
     /// <summary>Issues an antiforgery token for the current visitor and sets its companion cookie.</summary>

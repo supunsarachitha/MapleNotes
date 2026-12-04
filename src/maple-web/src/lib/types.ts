@@ -190,6 +190,8 @@ export interface AuthStatus {
   version?: string | null;
   /** Whether this session was started with "keep me signed in"; only then are notes kept for offline reading. */
   sessionPersistent?: boolean;
+  /** For administrators: set while the backup to the backup folder is failing, so every page shows a banner. */
+  backupProblem?: BackupProblem | null;
 }
 
 /** An attachment as components use it: an end-to-end file's name, type and size decrypted. */
@@ -428,7 +430,10 @@ export type AuditEvent =
   | "PasskeyRemoved"
   | "RecoveryKeyReplaced"
   | "EncryptionChanged"
-  | "SignedOutEverywhere";
+  | "SignedOutEverywhere"
+  | "BackupSettingsChanged"
+  | "BackupFailed"
+  | "BackupPruned";
 export type AuditFilter = "All" | "SignIns" | "FailedSignIns" | "Admin" | "Security";
 
 /** One line of the audit log (administrators only). */
@@ -586,4 +591,97 @@ export interface SignInNotice {
   /** A short description such as "Safari on iOS". */
   device: string;
   atUtc: string;
+}
+
+// The scheduled backup to a folder (Features/Backup): the folder is MAPLE_BACKUP_DIR, usually a share Docker mounts.
+
+/** Why a backup run or a folder check failed. */
+export type BackupError =
+  "NotConfigured" | "NotConnected" | "AccessDenied" | "NoSpace" | "VerifyFailed" | "Stopped" | "TimedOut" | "Failed";
+
+export type BackupTrigger = "Scheduled" | "CatchUp" | "Manual";
+export type BackupOutcome = "Succeeded" | "Failed" | "Stopped";
+export type BackupStep = "Snapshot" | "Files" | "KeyRing" | "Verify" | "Retention";
+
+/** Backups are failing: two failed runs in a row, or no good backup for 36 hours. */
+export interface BackupProblem {
+  consecutiveFailures: number;
+  lastSuccessAtUtc: string | null;
+  error: BackupError | null;
+  message: string | null;
+}
+
+/** The daily schedule; saved means daily backups are on. */
+export interface BackupSettings {
+  /** `HH:mm`, in `timeZone`. */
+  timeOfDay: string;
+  timeZone: string;
+  verifyAfterUpload: boolean;
+}
+
+/** The backup folder as the server sees it now. */
+export interface BackupFolder {
+  path: string;
+  connected: boolean;
+  error: BackupError | null;
+  message: string | null;
+  freeBytes: number | null;
+}
+
+export interface BackupProgress {
+  runId: string;
+  trigger: BackupTrigger;
+  startedAtUtc: string;
+  step: BackupStep;
+  bytesDone: number;
+  bytesTotal: number;
+  filesDone: number;
+  filesTotal: number;
+  databaseBytes: number;
+  stopRequested: boolean;
+}
+
+export interface BackupRun {
+  id: string;
+  startedAtUtc: string;
+  finishedAtUtc: string;
+  trigger: BackupTrigger;
+  outcome: BackupOutcome;
+  bytes: number;
+  files: number;
+  name: string | null;
+  verified: boolean;
+  error: BackupError | null;
+  message: string | null;
+  warning: string | null;
+  deleted: number;
+  /** Why its archive is still kept ("Daily", "Weekly", "Monthly", "Newest"), or null when gone or failed. */
+  keep: string | null;
+}
+
+export interface BackupStatus {
+  /** Null when MAPLE_BACKUP_DIR is not set: the feature is not set up. */
+  folder: BackupFolder | null;
+  /** Null while daily backups are off. */
+  settings: BackupSettings | null;
+  running: BackupProgress | null;
+  nextRunAtUtc: string | null;
+  lastSuccess: BackupRun | null;
+  runs: BackupRun[];
+  copies: number;
+  copiesBytes: number;
+  problem: BackupProblem | null;
+  serverBytes: number;
+  keepDaily: number;
+  keepWeekly: number;
+  keepMonthly: number;
+}
+
+export interface BackupCheck {
+  ok: boolean;
+  error: BackupError | null;
+  message: string;
+  location: string | null;
+  freeBytes: number | null;
+  warning: string | null;
 }

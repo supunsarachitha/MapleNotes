@@ -1,6 +1,9 @@
 import type {
   AdminUser,
   AuditFilter,
+  BackupCheck,
+  BackupSettings,
+  BackupStatus,
   PushDevice,
   SignedInSession,
   SignInNotice,
@@ -748,6 +751,18 @@ export const api = {
     removeIcon: () => request<void>("DELETE", "/api/v1/admin/branding/icon"),
     /** Rebuilds the database without the space deleted content left behind. */
     compactDatabase: () => request<CompactResult>("POST", "/api/v1/admin/storage/compact"),
+    /** The scheduled backup to the folder Docker mounts (MAPLE_BACKUP_DIR). */
+    backup: {
+      status: () => request<BackupStatus>("GET", "/api/v1/admin/backup"),
+      /** Turns daily backups on, or changes their time or the read-back check. */
+      save: (settings: BackupSettings) => request<BackupSettings>("PUT", "/api/v1/admin/backup", settings),
+      /** Turns daily backups off; files in the folder are kept. */
+      turnOff: () => request<void>("DELETE", "/api/v1/admin/backup"),
+      /** Writes, reads back and deletes a small test file in the folder. */
+      check: () => request<BackupCheck>("POST", "/api/v1/admin/backup/check"),
+      run: () => request<void>("POST", "/api/v1/admin/backup/run"),
+      stop: () => request<void>("POST", "/api/v1/admin/backup/stop"),
+    },
   },
 };
 

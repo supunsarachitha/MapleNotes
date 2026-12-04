@@ -23,6 +23,7 @@ export const queryKeys = {
   habits: (state: "active" | "archived") => ["notes", "habits", state] as const,
   budgets: (state: "active" | "archived") => ["notes", "budgets", state] as const,
   instanceStorage: ["admin", "storage"] as const,
+  backup: ["admin", "backup"] as const,
   reminders: ["notes", "reminders"] as const, // under "notes": archiving or deleting a note hides its reminder
   pushDevices: ["account", "push"] as const,
   sessions: ["account", "sessions"] as const,

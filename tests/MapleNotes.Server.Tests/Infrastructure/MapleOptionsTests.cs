@@ -52,6 +52,22 @@ public sealed class MapleOptionsTests : IDisposable
     }
 
     [Fact]
+    public void The_backup_folder_is_optional_absolute_and_outside_the_data_directory()
+    {
+        Assert.Null(MapleOptions.FromConfiguration(Config(), _dir.Path).BackupDirectory);
+        Assert.Null(MapleOptions.FromConfiguration(Config((MapleOptions.BackupDirectoryKey, "  ")), _dir.Path).BackupDirectory);
+
+        var target = Path.Combine(_dir.Path, "backup-target");
+        Assert.Equal(target, MapleOptions.FromConfiguration(Config((MapleOptions.BackupDirectoryKey, target + "/")), _dir.Path).BackupDirectory);
+
+        foreach (var bad in new[] { "backup-target", Path.Combine(_dir.Path, "data"), Path.Combine(_dir.Path, "data", "backups"), _dir.Path })
+        {
+            var ex = Assert.Throws<MapleStartupException>(() => MapleOptions.FromConfiguration(Config((MapleOptions.BackupDirectoryKey, bad)), _dir.Path));
+            Assert.Contains(MapleOptions.BackupDirectoryKey, ex.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void Creates_the_data_directory_layout()
     {
         var options = new MapleOptions { DataDirectory = Path.Combine(_dir.Path, "fresh") };

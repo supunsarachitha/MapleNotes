@@ -133,7 +133,8 @@ end-to-end notes; for those accounts the web app pages through the feed and sear
 ├── maple.db, maple.db-wal          database (SQLCipher v4 format, WAL mode)
 ├── attachments/2d/1c/<id>-<suffix>.bin
 ├── keys/key-<guid>.xml             Data Protection keys, each encrypted (see below)
-└── backups/maple-<time>-<reason>.db encrypted database copies (the newest 5 are kept)
+├── backups/maple-<time>-<reason>.db encrypted database copies (the newest 5 are kept)
+└── backups/run/<id>.tmp            the nightly backup's database copy, only while a run goes (outside the maple-*.db pattern)
 ```
 
 Attachment files are sharded by the random tail of their ID. Every write of a file's content gets a fresh random
@@ -726,6 +727,33 @@ sessions carry on. `POST /api/v1/admin/storage/compact` runs SQLite's `VACUUM`, 
 the pages deleted content freed (they are already overwritten, since `secure_delete` is on) and keeps its encryption,
 then truncates the write-ahead log, so the space goes back to the volume. One compaction runs at a time.
 
+## Scheduled backup to a folder
+
+`Features/Backup` copies the whole instance to a folder: `MAPLE_BACKUP_DIR` (`MapleOptions.BackupDirectory`,
+absolute and outside the data directory). In Docker that folder is a volume, normally an SMB share mounted with the
+`local` driver and `type: cifs`; the app has no SMB code and never sees the share's password. The folder is never
+created: the container's root file system is read-only, so a missing path (or `EROFS`) means nothing is mounted and is
+reported as **Backup folder not connected** (`BackupError.NotConnected`). `FolderBackupTarget` turns file-system
+errors into plain-words codes (`AccessDenied`, `NoSpace`), and the status endpoint waits at most 5 seconds for the
+folder, since a share whose server is gone can block file calls.
+
+A run (`BackupRunner`) takes the `BackupRunGate` (attachment deletions are deferred and compaction waits), writes a
+snapshot of the database with SQLite's online backup API to `backups/run/<id>.tmp`, then streams one PAX tar to the
+folder as `….tar.partial`: `maple.db`, the attachment files, `keys/key-*.xml` and `MANIFEST.json` (format, app
+version, key fingerprint, size and SHA-256 of every entry). The whole archive's SHA-256 is computed while writing,
+written beside it as `….tar.sha256`, and after the rename the archive is read back and compared. Retention
+(`GfsRetention`) keeps 7 daily, 4 weekly and 12 monthly copies, judging days in the schedule's zone, and deletes only
+archives whose name carries this instance's tag and that the run history lists as written by it; an archive that went
+missing is reported in the audit log. A failed delete is a warning on an otherwise good run.
+
+State lives in `InstanceSettings` as JSON (no table): the schedule (`Backup`: time, IANA zone, read-back check, when it
+was turned on), the instance tag, the last 30 runs, the archives written and the alert state. `BackupService.Problem`
+says backups are failing after two failed runs in a row or 36 hours without a good copy (counted from turning it on);
+the status reply carries it to administrators as `backupProblem` (the banner), and `BackupAlerts` pushes to every
+administrator's devices at most once a day while it lasts and once when it clears. The API is
+`/api/v1/admin/backup` (GET status; PUT schedule and DELETE, both needing a recent confirmation; POST `check`,
+rate-limited to 10 a minute; POST `run` and `stop`).
+
 ## Background services
 
 | Service | When | What |
@@ -735,6 +763,7 @@ then truncates the write-ahead log, so the space goes back to the volume. One co
 | `AuditLogCleanupService` | Startup, then hourly | Deletes audit entries older than 180 days (only the run at the start of the log, so the chain has no holes) and moves the chain's anchor to the last one deleted. |
 | `AttachmentCleanupService` | Startup, then hourly | Removes uploads never attached to a note (after 24 h), orphan files (after 1 h) and interrupted writes. |
 | `TrashCleanupService` | Startup, then hourly | Deletes notes and files that have been in the trash for longer than their owner's `trashDays` preference (30 by default; 0 keeps them). Preferences are a JSON column, so it reads the retention of each account that has something in the trash, then deletes per account in batches. |
+| `BackupSchedulerService` | 2 minutes after startup, then every minute | Starts the nightly backup to `MAPLE_BACKUP_DIR` at its stored local time (once a day, one catch-up after downtime) and sends the failure and recovery notifications (see [Scheduled backup to a folder](#scheduled-backup-to-a-folder)). |
 | `ReminderSenderService` | Startup, then every 30 seconds | Sends reminders that are due as Web Push notifications to every device of the account and moves each on: a repeating one to its next local time, a one-off one is removed. Reminders on archived or trashed notes, or more than 12 hours late, are not sent. |
 
 ## HTTP hardening
@@ -806,9 +835,10 @@ does not list.
 
 ## Operations
 
-- **Backups:** `docker exec maple-notes dotnet /app/MapleNotes.Server.dll backup` writes a consistent, encrypted
-  copy of the database while the server runs. Copy `backups/`, `attachments/` and `keys/` from the volume. Store the
-  master key separately from these files.
+- **Backups:** the nightly backup to `MAPLE_BACKUP_DIR` (above, and [Backups](backups.md)), or by hand:
+  `docker exec maple-notes dotnet /app/MapleNotes.Server.dll backup` writes a consistent, encrypted copy of the
+  database while the server runs; copy `backups/`, `attachments/` and `keys/` from the volume. Store the master key
+  separately from these files.
 - **Upgrades:** schema migrations run automatically at startup, after an automatic encrypted backup.
 - **Published images:** the `container` job in `.github/workflows/ci.yml` builds for amd64 and arm64 on every pull
   request, and on pushes to `main` and tags also publishes to `ghcr.io/supunsarachitha/maplenotes` with an SBOM and a

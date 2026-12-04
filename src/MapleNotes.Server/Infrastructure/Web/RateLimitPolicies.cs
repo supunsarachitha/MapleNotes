@@ -56,6 +56,12 @@ public static class RateLimitPolicies
     public const string LinkPreview = "link-preview";
 
     /// <summary>
+    /// Limits backup folder checks per signed-in administrator per minute (10); each one writes, reads and deletes a file
+    /// on what is usually a network share.
+    /// </summary>
+    public const string BackupCheck = "backup-check";
+
+    /// <summary>
     /// The rate-limit partition of a client address: the address itself for IPv4, and its /64 network for IPv6, which
     /// is what one client usually holds (a single home connection or server gets a whole /64), so cycling through the
     /// addresses of one network does not multiply the budget.
