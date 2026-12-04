@@ -40,6 +40,9 @@ What Maple Notes encrypts and how, what that protects against, and how to check 
   release's signed file list ([Checking the web app](#checking-the-web-app)) shows whether it serves the genuine app
   at the time of the check, not on every visit.
 - If you lose both your password and your recovery key, end-to-end encrypted notes cannot be recovered by anyone.
+- Stored data uses only symmetric encryption, which a future quantum computer cannot break, but HTTPS, passkeys,
+  push notifications and release signatures use public-key cryptography that it could. See
+  [A future quantum computer](threat-model.md#a-future-quantum-computer).
 
 Details: [docs/threat-model.md](threat-model.md), [docs/architecture.md](architecture.md#cryptography) and
 [docs/e2ee-spec.md](e2ee-spec.md). Security reviews: the full audit of 1.10.1, with its open findings, is

@@ -63,3 +63,10 @@ Features most note apps have.
 From the [October 2026 security audit](security-audit-2026-10.md), where each has a recommended fix.
 
 26. End-to-end tag names and file details do not count toward the storage limit.
+
+## Post-quantum
+
+27. Move the parts that use public-key cryptography to post-quantum algorithms as support arrives: post-quantum
+    passkeys once browsers and authenticators offer them, push encryption once browsers and push services do, and
+    post-quantum signatures for images and the web app file list once Sigstore does. Stored data is already
+    symmetric only ([threat model](threat-model.md#a-future-quantum-computer)).
