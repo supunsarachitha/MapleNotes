@@ -1,5 +1,6 @@
 using MapleNotes.Server.Infrastructure.Configuration;
 using MapleNotes.Server.Infrastructure.Persistence;
+using MapleNotes.Server.Infrastructure.Storage;
 using MapleNotes.Server.Infrastructure.Web;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -42,10 +43,9 @@ public sealed record CompactDatabaseResponse(long BytesBefore, long BytesAfter);
 /// </summary>
 /// <param name="db">Database context.</param>
 /// <param name="options">Where the data lives.</param>
-public sealed class StorageService(MapleDbContext db, MapleOptions options)
+/// <param name="gate">Keeps compaction and backups apart.</param>
+public sealed class StorageService(MapleDbContext db, MapleOptions options, BackupRunGate gate)
 {
-    private static readonly SemaphoreSlim CompactGate = new(1, 1);
-
     /// <summary>Returns how much an account stores.</summary>
     /// <param name="userId">The account.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
@@ -87,12 +87,14 @@ public sealed class StorageService(MapleDbContext db, MapleOptions options)
     /// </summary>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The size before and after.</returns>
-    /// <exception cref="ApiProblemException">A compaction is already running, or the database stays busy (HTTP 409).</exception>
+    /// <exception cref="ApiProblemException">A compaction or a backup is running, or the database stays busy (HTTP 409).</exception>
     public async Task<CompactDatabaseResponse> CompactDatabaseAsync(CancellationToken cancellationToken)
     {
-        if (!await CompactGate.WaitAsync(0, cancellationToken))
+        if (!gate.TryEnter(ExclusiveTask.Compaction, out var busyWith))
         {
-            throw new ApiProblemException(StatusCodes.Status409Conflict, "The database is already being compacted.");
+            throw busyWith == ExclusiveTask.Backup
+                ? new ApiProblemException(StatusCodes.Status409Conflict, "A backup is running.", "Try again when it has finished.")
+                : new ApiProblemException(StatusCodes.Status409Conflict, "The database is already being compacted.");
         }
 
         try
@@ -109,7 +111,7 @@ public sealed class StorageService(MapleDbContext db, MapleOptions options)
         }
         finally
         {
-            CompactGate.Release();
+            gate.Exit(ExclusiveTask.Compaction);
         }
     }
 

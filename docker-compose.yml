@@ -22,8 +22,12 @@ services:
       MAPLE_DEFAULT_ENCRYPTION: ${MAPLE_DEFAULT_ENCRYPTION:-true}
       MAPLE_TRUSTED_PROXIES: ${MAPLE_TRUSTED_PROXIES:-}
       MAPLE_LINK_PREVIEWS: ${MAPLE_LINK_PREVIEWS:-true}
+      # Optional nightly backup to a NAS share (docs/backups.md): uncomment this line, the volume line below and the
+      # maple-backup volume at the end.
+      # MAPLE_BACKUP_DIR: /app/backup-target
     volumes:
       - maple-data:/app/data
+      # - maple-backup:/app/backup-target
     # Hardening: read-only root filesystem, no Linux capabilities, no privilege escalation.
     read_only: true
     tmpfs:
@@ -43,6 +47,15 @@ services:
 
 volumes:
   maple-data:
+  # The NAS share for the optional backup, mounted by Docker. Use the NAS's IP address, a NAS account that may only
+  # use this folder, and NAS_BACKUP_PASSWORD in .env. uid/gid 1654 is the user Maple Notes runs as. If the NAS is
+  # unreachable when the container starts, Maple Notes does not start until it is back.
+  # maple-backup:
+  #   driver: local
+  #   driver_opts:
+  #     type: cifs
+  #     device: "//192.168.1.20/backups/maple-notes"
+  #     o: "username=maple-backup,password=${NAS_BACKUP_PASSWORD},vers=3.0,uid=1654,gid=1654,file_mode=0640,dir_mode=0750"
 
 # secrets:
 #   maple_master_key:

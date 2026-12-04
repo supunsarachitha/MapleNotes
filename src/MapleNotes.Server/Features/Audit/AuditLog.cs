@@ -75,7 +75,11 @@ public sealed class AuditLog(
     /// </summary>
     private static readonly SemaphoreSlim ChainLock = new(1, 1);
 
-    private static readonly AuditEvent[] AdminEvents = [AuditEvent.SettingsChanged, AuditEvent.AccountChanged, AuditEvent.AccountDeleted];
+    private static readonly AuditEvent[] AdminEvents =
+    [
+        AuditEvent.SettingsChanged, AuditEvent.AccountChanged, AuditEvent.AccountDeleted, AuditEvent.BackupSettingsChanged,
+        AuditEvent.BackupFailed, AuditEvent.BackupPruned,
+    ];
 
     /// <summary>Records a sign-in, a refused sign-in, or an administrator's action, with the request's address.</summary>
     /// <param name="event">What happened.</param>

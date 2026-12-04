@@ -16,7 +16,8 @@ namespace MapleNotes.Server.Infrastructure.Storage;
 /// validated before use, so a tampered database row cannot point outside the store.
 /// </remarks>
 /// <param name="options">Instance settings.</param>
-public sealed partial class AttachmentStore(MapleOptions options)
+/// <param name="gate">Holds deletions back while a backup runs; none in tests that use the store alone.</param>
+public sealed partial class AttachmentStore(MapleOptions options, BackupRunGate? gate = null)
 {
     /// <summary>Returns a new, unique storage key for an attachment's content.</summary>
     /// <param name="attachmentId">The attachment's ID.</param>
@@ -93,13 +94,27 @@ public sealed partial class AttachmentStore(MapleOptions options)
     /// <returns>True when the file exists.</returns>
     public bool Exists(string storageKey) => File.Exists(ResolvePath(storageKey));
 
-    /// <summary>Deletes a stored file if it exists.</summary>
+    /// <summary>
+    /// Deletes a stored file if it exists. While a backup runs, the deletion waits until the run ends (see
+    /// <see cref="BackupRunGate"/>).
+    /// </summary>
     /// <param name="storageKey">The file's storage key.</param>
     public void Delete(string storageKey)
     {
+        var path = ResolvePath(storageKey);
+        if (gate?.DeferWhileBackingUp(() => DeleteNow(path)) == true)
+        {
+            return;
+        }
+
+        DeleteNow(path);
+    }
+
+    private static void DeleteNow(string path)
+    {
         try
         {
-            File.Delete(ResolvePath(storageKey));
+            File.Delete(path);
         }
         catch (DirectoryNotFoundException)
         {

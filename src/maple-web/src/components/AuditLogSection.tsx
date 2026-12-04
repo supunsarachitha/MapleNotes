@@ -29,6 +29,9 @@ const EVENT_TITLES: Record<AuditEntry["event"], string> = {
   RecoveryKeyReplaced: "Replaced the recovery key",
   EncryptionChanged: "Changed the encryption",
   SignedOutEverywhere: "Signed out everywhere",
+  BackupSettingsChanged: "Backup to a folder",
+  BackupFailed: "Backup failed",
+  BackupPruned: "Removed old backups",
 };
 
 /** Who, and to whom: "maple", "admin → member", or "an unknown passkey". */
