@@ -58,6 +58,26 @@ export function errorAdvice(error: BackupError | null): { title: string; advice:
   }
 }
 
+/** A run's start for the history list, short enough for one line on a phone: "Fri, Dec 4, 03:00". */
+export function runDateText(iso: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone,
+  }).format(new Date(iso));
+}
+
+/** The advice for a failure, unless its message already says what to do (the server's own advice). */
+export function extraAdvice(error: BackupError | null, message: string | null): string | null {
+  const { advice } = errorAdvice(error);
+  if (error === "AccessDenied" && message?.includes("uid=1654")) return null;
+  return advice;
+}
+
 /** "2 min 41 s", "45 s", "1 h 3 min". */
 export function durationText(startIso: string, endIso: string): string {
   const seconds = Math.max(0, Math.round((Date.parse(endIso) - Date.parse(startIso)) / 1000));

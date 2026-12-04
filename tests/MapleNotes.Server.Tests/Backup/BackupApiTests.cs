@@ -344,7 +344,7 @@ public sealed class BackupFolderTests : IDisposable
             var check = (await (await admin.PostAsync("/api/v1/admin/backup/check")).Content.ReadFromJsonAsync<BackupCheckResponse>(ApiClient.Json, Ct))!;
 
             Assert.Equal((false, BackupError.AccessDenied), (check.Ok, check.Error));
-            Assert.Equal($"Maple Notes isn't allowed to write in {folder}. Give the container's user (1654) write access, e.g. uid=1654,gid=1654 " +
+            Assert.Equal($"Maple Notes isn't allowed to write in {folder}. Give the container's user (1654) write access: uid=1654,gid=1654 " +
                 "in the mount options.", check.Message);
         }
         finally

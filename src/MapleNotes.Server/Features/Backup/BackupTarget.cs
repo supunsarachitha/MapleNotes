@@ -190,7 +190,7 @@ public class FolderBackupTarget(string folder) : IBackupTarget
         BackupTargetException => null,
         UnauthorizedAccessException => new BackupTargetException(BackupError.AccessDenied, deleting
             ? $"Maple Notes isn't allowed to delete files in {folder}."
-            : $"Maple Notes isn't allowed to write in {folder}. Give the container's user (1654) write access, e.g. uid=1654,gid=1654 in the mount options.",
+            : $"Maple Notes isn't allowed to write in {folder}. Give the container's user (1654) write access: uid=1654,gid=1654 in the mount options.",
             ex),
         DirectoryNotFoundException => new BackupTargetException(BackupError.NotConnected, MissingMessage(folder), ex),
         IOException io when Errno(io) is NoSpaceErrno or QuotaErrno =>

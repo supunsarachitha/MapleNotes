@@ -7,13 +7,16 @@ import {
   backupDefaults,
   durationText,
   errorAdvice,
+  extraAdvice,
   problemText,
   progressPercent,
+  runDateText,
   scheduledText,
   spaceEstimate,
   STEPS,
   zoneChoices,
 } from "../lib/backup";
+import { chosenTimeZone } from "../lib/dates";
 import { formatAbsolute, formatBytes, formatRelative } from "../lib/format";
 import { queryKeys } from "../lib/queries";
 import { settingAnchor } from "../lib/settingsSearch";
@@ -129,7 +132,7 @@ function BackupBody({ status, folder, accountTimeZone }: { status: BackupStatus;
 
   return (
     <div className="flex flex-col gap-4">
-      {status.problem && !running && <ProblemBox status={status} />}
+      {status.problem && !running && <ProblemBox status={status} folder={folder} />}
       <FolderBox folder={folder} />
       {check && <CheckResult check={check} />}
       {running && <RunningBox progress={running} verify={settings?.verifyAfterUpload ?? true} />}
@@ -186,7 +189,7 @@ function FolderBox({ folder }: { folder: BackupFolder }) {
         folder.freeBytes !== null && <p className={cn("mt-1 text-xs", muted)}>{formatBytes(folder.freeBytes)} free</p>
       ) : (
         <div className="mt-2 text-red-800 dark:text-red-300">
-          <p>{folder.message}</p>
+          <p className="break-words">{folder.message}</p>
           <p className="mt-1 text-xs">{errorAdvice(folder.error).advice}</p>
         </div>
       )}
@@ -215,23 +218,33 @@ function CheckResult({ check }: { check: BackupCheck }) {
         <span>Check failed: {title.toLowerCase()}</span>
       </p>
       <p className="mt-1 break-words">{check.message}</p>
-      <p className="mt-1 text-xs">{advice}</p>
+      {extraAdvice(check.error, check.message) && <p className="mt-1 text-xs">{advice}</p>}
     </div>
   );
 }
 
-/** Backups are failing: the same words as the banner, plus the latest reason and what to do. */
-function ProblemBox({ status }: { status: BackupStatus }) {
+/**
+ * Backups are failing: the same words as the banner, plus the latest reason and what to do. While the folder is not
+ * connected, the folder box below already says why, so it is not repeated here.
+ */
+function ProblemBox({ status, folder }: { status: BackupStatus; folder: BackupFolder }) {
   const problem = status.problem!;
-  const { advice } = errorAdvice(problem.error);
+  const advice = extraAdvice(problem.error, problem.message);
+  const repeated = !folder.connected && problem.error === "NotConnected";
   return (
     <div role="alert" className={cn(box, badBox)}>
       <p className="flex items-start gap-2 font-medium">
         <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <span>{problemText(problem)}</span>
       </p>
-      {problem.message && <p className="mt-1 break-words">Last error: {problem.message}</p>}
-      {problem.error && <p className="mt-1 text-xs">{advice}</p>}
+      {repeated ? (
+        <p className="mt-1">The backup folder below is not connected.</p>
+      ) : (
+        <>
+          {problem.message && <p className="mt-1 break-words">Last error: {problem.message}</p>}
+          {problem.error && advice && <p className="mt-1 text-xs">{advice}</p>}
+        </>
+      )}
     </div>
   );
 }
@@ -462,7 +475,9 @@ function RecentBackups({ runs }: { runs: BackupRun[] }) {
         {shown.map((r) => (
           <li key={r.id} className="flex items-center gap-3 px-3 py-2.5">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{formatAbsolute(r.startedAtUtc)}</p>
+              <p className="text-sm font-medium" title={formatAbsolute(r.startedAtUtc)}>
+                {runDateText(r.startedAtUtc, chosenTimeZone())}
+              </p>
               <p className={cn("text-xs", r.outcome === "Failed" ? "text-red-700 dark:text-red-400" : muted)}>
                 {r.outcome === "Succeeded" ? (
                   <>
