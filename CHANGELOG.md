@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Documentation:** the threat model now explains how Maple Notes stands against a future quantum computer: stored
+  data, backups and end-to-end keys use only symmetric encryption, while HTTPS, passkeys, push notifications and release
+  signatures use public-key cryptography. The roadmap has an item to move those parts as support arrives.
+
 ## [1.31.3] - 2026-12-03
 
 ### Changed

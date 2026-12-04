@@ -291,6 +291,32 @@ An endpoint already registered by another account moves to the caller only when 
 (one browser used by two accounts in turn). Someone who learned the endpoint address alone gets 409, and the other
 account keeps its device.
 
+### A future quantum computer
+
+A large quantum computer could break public-key cryptography (RSA, elliptic curves), but only weakens symmetric
+ciphers and hashes, which stay out of reach at the sizes Maple Notes uses. The risk that matters today is "record now,
+decrypt later": someone stores encrypted data or traffic now and breaks it once such a computer exists.
+
+**Not affected (symmetric only):**
+- The database (SQLCipher v4: AES-256 with HMAC-SHA512), notes and files at rest (AES-256-GCM), the server's key ring,
+  and the end-to-end envelope and key wrapping ([e2ee-spec.md](e2ee-spec.md)): the data key is wrapped under keys
+  derived from the password and the recovery key (Argon2id, HKDF), never under a public key.
+- Password storage (Argon2id in the browser, PBKDF2-HMAC-SHA512 on the server), tag tokens and sessions.
+- So disks, volumes, backups and exports copied today cannot be opened later by a quantum computer alone.
+
+**Affected (public-key cryptography):**
+
+| Part | Algorithm | Risk | Who can fix it |
+|---|---|---|---|
+| HTTPS between the browser and the proxy | Chosen by the proxy and browser | Recorded traffic could be decrypted later: for an account that is not end-to-end, that includes note text. End-to-end content stays ciphertext. | The proxy. Cloudflare and recent Chrome, Edge and Firefox already use a hybrid post-quantum key exchange (X25519MLKEM768); Caddy and nginx can, depending on their TLS library. |
+| Passkeys | ES256 (P-256) or RS256 | A future attacker could forge a sign-in with a passkey's public key. Nothing recorded today is exposed. | Browsers and authenticators: no post-quantum passkeys exist yet. |
+| Push notifications | RFC 8291 (P-256 key agreement), VAPID (ES256) | A recorded message could be read later; it holds a note's first line at most, never end-to-end text. | Browsers and push services. |
+| Image and web app signatures | cosign / Sigstore (elliptic curves) | A future attacker could forge a signature on a modified image or file list. | Sigstore. |
+
+**What you can do now:** use end-to-end encryption, so even recorded traffic holds only ciphertext, and serve Maple
+Notes through a proxy that negotiates a post-quantum key exchange. The move of the affected parts is on the
+[roadmap](roadmap.md#post-quantum).
+
 ## What the server sees in end-to-end mode
 
 | Visible to the server | Hidden from it |
