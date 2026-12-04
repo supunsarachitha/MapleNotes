@@ -23,7 +23,7 @@ public enum BackupTrigger
 /// <summary>How a run ended.</summary>
 public enum BackupOutcome
 {
-    /// <summary>The archive is on the share (and was checked, when that is on).</summary>
+    /// <summary>The archive is in the backup folder (and was checked, when that is on).</summary>
     Succeeded,
 
     /// <summary>Something went wrong; see the error.</summary>
@@ -33,27 +33,15 @@ public enum BackupOutcome
     Stopped,
 }
 
-/// <summary>Where to connect: an SMB share and a folder in it.</summary>
-/// <param name="Host">Server name or IP address.</param>
-/// <param name="Share">Share name.</param>
-/// <param name="Folder">Folder inside the share, with <c>/</c> between levels; empty for the share's top.</param>
-/// <param name="Username">Account on the server.</param>
-/// <param name="Domain">Domain or workgroup; empty for none.</param>
-public sealed record BackupConnection(string Host, string Share, string Folder, string Username, string Domain)
-{
-    /// <summary>The address as Windows writes it, e.g. <c>\\192.168.1.20\backups\maple-notes</c>.</summary>
-    public string Display => $@"\\{Host}\{Share}" + (Folder.Length == 0 ? "" : @"\" + Folder.Replace('/', '\\'));
-}
-
-/// <summary>The saved backup settings (instance setting <c>BackupSmb</c>, JSON).</summary>
-/// <param name="Connection">Where to connect.</param>
-/// <param name="PasswordSealed">The password, sealed with the backup-target key (base64); null when it must be typed again.</param>
+/// <summary>
+/// The saved backup settings (instance setting <c>Backup</c>, JSON); saved means daily backups are on. The folder is not
+/// stored: it comes from <c>MAPLE_BACKUP_DIR</c>.
+/// </summary>
 /// <param name="TimeOfDay">Daily start, <c>HH:mm</c>.</param>
 /// <param name="TimeZone">IANA zone of <paramref name="TimeOfDay"/>, stored so a later account zone change does not move it.</param>
-/// <param name="VerifyAfterUpload">Read each archive back from the share and compare hashes.</param>
-/// <param name="SetUpAtUtc">When the backup was first set up; "no good backup for 36 hours" counts from here until the first.</param>
-public sealed record BackupSettings(
-    BackupConnection Connection, string? PasswordSealed, string TimeOfDay, string TimeZone, bool VerifyAfterUpload = true, DateTime? SetUpAtUtc = null);
+/// <param name="VerifyAfterUpload">Read each archive back from the folder and compare hashes.</param>
+/// <param name="SetUpAtUtc">When daily backups were turned on; "no good backup for 36 hours" counts from here until the first.</param>
+public sealed record BackupSettings(string TimeOfDay, string TimeZone, bool VerifyAfterUpload = true, DateTime? SetUpAtUtc = null);
 
 /// <summary>One run, as the status card lists it.</summary>
 /// <param name="Id">Run ID.</param>
@@ -63,20 +51,20 @@ public sealed record BackupSettings(
 /// <param name="Outcome">How it ended.</param>
 /// <param name="Bytes">Archive size.</param>
 /// <param name="Files">Files in it, the manifest not counted.</param>
-/// <param name="Name">Archive name on the share.</param>
+/// <param name="Name">Archive name in the backup folder.</param>
 /// <param name="Sha256">Archive hash.</param>
-/// <param name="Verified">The copy on the share was read back and matched.</param>
+/// <param name="Verified">The copy in the backup folder was read back and matched.</param>
 /// <param name="Error">Why it failed.</param>
 /// <param name="Message">What went wrong, in a sentence.</param>
 /// <param name="Warning">Something to know although it succeeded (e.g. old copies could not be deleted).</param>
 /// <param name="Deleted">Old archives retention deleted after it.</param>
-/// <param name="FreeBytes">Free space on the share after it, when known.</param>
+/// <param name="FreeBytes">Free space in the backup folder after it, when known.</param>
 public sealed record BackupRun(
     Guid Id, DateTime StartedAtUtc, DateTime FinishedAtUtc, BackupTrigger Trigger, BackupOutcome Outcome, long Bytes, int Files,
     string? Name, string? Sha256, bool Verified, BackupError? Error, string? Message, string? Warning, int Deleted = 0, long? FreeBytes = null);
 
 /// <summary>An archive this feature wrote and has not deleted, so retention may consider it.</summary>
-/// <param name="Name">File name on the share.</param>
+/// <param name="Name">File name in the backup folder.</param>
 /// <param name="StartedAtUtc">Its run's start.</param>
 /// <param name="Bytes">Its size.</param>
 public sealed record BackupArchiveRecord(string Name, DateTime StartedAtUtc, long Bytes);
@@ -97,11 +85,11 @@ public sealed class BackupStateStore(MapleDbContext db)
     /// <summary>Runs kept in the history.</summary>
     public const int MaxRuns = 30;
 
-    private const string SettingsKey = "BackupSmb";
-    private const string TagKey = "BackupSmbTag";
-    private const string RunsKey = "BackupSmbRuns";
-    private const string ArchivesKey = "BackupSmbArchives";
-    private const string AlertKey = "BackupSmbAlert";
+    private const string SettingsKey = "Backup";
+    private const string TagKey = "BackupTag";
+    private const string RunsKey = "BackupRuns";
+    private const string ArchivesKey = "BackupArchives";
+    private const string AlertKey = "BackupAlert";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 

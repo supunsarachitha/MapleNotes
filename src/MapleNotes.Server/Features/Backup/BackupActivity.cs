@@ -12,7 +12,7 @@ public enum BackupStep
     /// <summary>Writing the key ring and the manifest.</summary>
     KeyRing,
 
-    /// <summary>Reading the archive back from the share and comparing hashes.</summary>
+    /// <summary>Reading the archive back from the backup folder and comparing hashes.</summary>
     Verify,
 
     /// <summary>Deleting old archives.</summary>

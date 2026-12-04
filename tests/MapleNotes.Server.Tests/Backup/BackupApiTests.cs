@@ -11,10 +11,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace MapleNotes.Server.Tests.Backup;
 
-/// <summary>The administrators' backup API, with the SMB share replaced by a folder.</summary>
+/// <summary>The administrators' backup API, writing to a temporary folder that stands in for the mounted share.</summary>
 public sealed class BackupApiTests : IAsyncLifetime
 {
-    private const string Password = "correct-horse-battery";
     private static readonly TimeSpan PastWindow = RecentConfirmation.Window + TimeSpan.FromMinutes(1);
 
     private readonly ManualTimeProvider _clock = new(new DateTimeOffset(2026, 12, 3, 12, 0, 0, TimeSpan.Zero));
@@ -52,18 +51,19 @@ public sealed class BackupApiTests : IAsyncLifetime
         _share.Dispose();
     }
 
-    private static BackupSettingsRequest Request(
-        string address = @"\\192.168.1.20\backups", string? password = Password, string username = "maple-backup", string folder = "maple-notes") =>
-        new(address, folder, username, password, "", "03:00", "Asia/Colombo");
+    private static BackupSettingsRequest Request(string time = "03:00", bool? verify = null) => new(time, "Asia/Colombo", verify);
 
     [Fact]
-    public async Task Only_administrators_reach_it_and_nothing_is_set_up_at_first()
+    public async Task Only_administrators_reach_it_and_daily_backups_start_off()
     {
         Assert.Equal(HttpStatusCode.Forbidden, (await _member.GetAsync("/api/v1/admin/backup")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _member.PutJsonAsync("/api/v1/admin/backup", Request())).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _member.PostAsync("/api/v1/admin/backup/run")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _member.PostAsync("/api/v1/admin/backup/check")).StatusCode);
 
         var status = await StatusAsync();
+        Assert.Equal((_share.Path, true, (BackupError?)null), (status.Folder!.Path, status.Folder.Connected, status.Folder.Error));
+        Assert.NotNull(status.Folder.FreeBytes);
         Assert.Null(status.Settings);
         Assert.Null(status.NextRunAtUtc);
         Assert.Empty(status.Runs);
@@ -72,88 +72,62 @@ public sealed class BackupApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Saving_and_testing_need_a_fresh_confirmation()
+    public async Task Turning_on_and_off_need_a_fresh_confirmation_but_checking_does_not()
     {
         _clock.Advance(PastWindow);
 
-        foreach (var response in new[]
-        {
-            await _admin.PutJsonAsync("/api/v1/admin/backup", Request()),
-            await _admin.PostJsonAsync("/api/v1/admin/backup/test", Request()),
-            await _admin.DeleteAsync("/api/v1/admin/backup"),
-        })
+        foreach (var response in new[] { await _admin.PutJsonAsync("/api/v1/admin/backup", Request()), await _admin.DeleteAsync("/api/v1/admin/backup") })
         {
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             Assert.Contains(RecentConfirmation.RequiredCode, await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
         }
+
+        Assert.True((await CheckAsync()).Ok);
     }
 
     [Fact]
-    public async Task The_password_is_sealed_never_returned_and_only_kept_for_the_same_server_share_and_user()
+    public async Task Settings_are_saved_with_the_time_zone_and_the_read_back_check_on_by_default()
     {
         var saved = await SaveAsync(Request());
-        Assert.True(saved.HasPassword);
-        Assert.Equal((@"\\192.168.1.20\backups", "maple-notes", @"\\192.168.1.20\backups\maple-notes"), (saved.Address, saved.Folder, saved.Location));
+        Assert.Equal(("03:00", "Asia/Colombo", true), (saved.TimeOfDay, saved.TimeZone, saved.VerifyAfterUpload));
 
-        var json = await (await _admin.GetAsync("/api/v1/admin/backup")).Content.ReadAsStringAsync(Ct);
-        Assert.DoesNotContain(Password, json, StringComparison.Ordinal);
-        Assert.Contains("\"hasPassword\":true", json, StringComparison.Ordinal);
-        Assert.Empty(await DatabaseScanner.ScanAsync(_app, Password));
+        var changed = await SaveAsync(Request("04:30", verify: false));
+        Assert.Equal(("04:30", false), (changed.TimeOfDay, changed.VerifyAfterUpload));
+        Assert.False((await SaveAsync(Request("04:30"))).VerifyAfterUpload); // left out = unchanged
 
-        // Same server, share and user: the password may stay; another folder or time is fine.
-        var moved = await SaveAsync(Request(password: null, folder: "nightly") with { TimeOfDay = "04:30" });
-        Assert.True(moved.HasPassword);
-        Assert.Equal("04:30", moved.TimeOfDay);
-
-        // Another server, share or user: the password must be typed again, so it can't be pointed elsewhere.
-        foreach (var changed in new[] { Request(address: @"\\192.168.1.99\backups", password: null), Request(address: @"\\192.168.1.20\other", password: null), Request(username: "someone", password: null) })
-        {
-            var refused = await _admin.PutJsonAsync("/api/v1/admin/backup", changed);
-            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-            Assert.Contains("Type the password again", await refused.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
-        }
-
-        // Test connection uses the saved password only for the saved server.
-        var test = await _admin.PostJsonAsync("/api/v1/admin/backup/test", Request(address: @"\\192.168.1.99\backups", password: null));
-        Assert.Equal(HttpStatusCode.BadRequest, test.StatusCode);
-        Assert.Equal(0, _targets.Opened.Count(o => o.Connection.Host == "192.168.1.99"));
-
-        await RunAndWaitAsync();
-        Assert.Equal(Password, _targets.Opened.Last().Password);
+        var audit = await _admin.GetJsonAsync<AuditPageResponse>("/api/v1/admin/audit?filter=Admin");
+        Assert.Contains(audit!.Items, e => e.Event == AuditEvent.BackupSettingsChanged
+            && e.Detail == $"Daily backup to {_share.Path} turned on: daily at 03:00 Asia/Colombo, read-back check on.");
+        Assert.Contains(audit.Items, e => e.Detail ==
+            "Backup time: daily at 03:00 Asia/Colombo → daily at 04:30 Asia/Colombo. Backup read-back check: on → off.");
     }
 
     [Fact]
     public async Task Invalid_settings_are_refused_with_the_field_named()
     {
-        await ExpectInvalidAsync(Request(address: @"\\nas"), "address");
-        await ExpectInvalidAsync(Request() with { TimeOfDay = "25:00" }, "timeOfDay");
+        await ExpectInvalidAsync(Request("25:00"), "timeOfDay");
         await ExpectInvalidAsync(Request() with { TimeZone = "Mars/Olympus" }, "timeZone");
-        await ExpectInvalidAsync(Request(username: " "), "username");
-        await ExpectInvalidAsync(Request(password: null), "password"); // nothing saved yet
-        await ExpectInvalidAsync(Request(password: "line\nbreak"), "password");
+        await ExpectInvalidAsync(Request() with { TimeOfDay = null }, "timeOfDay");
     }
 
     [Fact]
-    public async Task Test_connection_writes_and_removes_a_test_file_and_says_what_failed()
+    public async Task Check_folder_writes_reads_back_and_removes_a_test_file()
     {
-        var ok = await TestAsync(Request());
+        var ok = await CheckAsync();
         Assert.True(ok.Ok);
-        Assert.Equal("SMB 3.1.1 · signed", ok.Protection);
+        Assert.Equal(_share.Path, ok.Location);
+        Assert.NotNull(ok.FreeBytes);
         Assert.Null(ok.Warning);
         Assert.Empty(Directory.GetFiles(_share.Path));
 
-        _targets.Failure = new BackupTargetException(BackupError.LoginFailed, "The server refused the username or password.");
-        var failed = await TestAsync(Request());
-        Assert.Equal((false, BackupError.LoginFailed), (failed.Ok, failed.Error));
-
-        _targets.Failure = null;
         _targets.CannotDelete = true;
-        var noDelete = await TestAsync(Request());
+        var noDelete = await CheckAsync();
         Assert.True(noDelete.Ok);
-        Assert.Contains("can't delete files", noDelete.Warning, StringComparison.Ordinal);
+        Assert.Contains("isn't allowed to delete", noDelete.Warning, StringComparison.Ordinal);
 
         var audit = await _admin.GetJsonAsync<AuditPageResponse>("/api/v1/admin/audit?filter=Admin");
-        Assert.Equal(3, audit!.Items.Count(e => e.Event == AuditEvent.BackupSettingsChanged && e.Detail.StartsWith("Tested the backup connection", StringComparison.Ordinal)));
+        Assert.Equal(2, audit!.Items.Count(e => e.Event == AuditEvent.BackupSettingsChanged
+            && e.Detail == $"Checked the backup folder {_share.Path}: it worked."));
     }
 
     [Fact]
@@ -167,6 +141,7 @@ public sealed class BackupApiTests : IAsyncLifetime
         var status = await StatusAsync();
         Assert.Equal(run.Id, status.LastSuccess!.Id);
         Assert.Equal("Daily", status.Runs[0].Keep);
+        Assert.True(status.Runs[0].Verified);
         Assert.Equal(1, status.Copies);
         Assert.True(status.CopiesBytes > 0);
         Assert.Null(status.Problem);
@@ -174,6 +149,9 @@ public sealed class BackupApiTests : IAsyncLifetime
         // 03:00 in Colombo is 21:30 UTC; it is 12:00 UTC now.
         Assert.Equal(new DateTime(2026, 12, 3, 21, 30, 0, DateTimeKind.Utc), status.NextRunAtUtc);
         Assert.True(File.Exists(Path.Combine(_share.Path, run.Name!)));
+        // The nightly copy goes to the folder only: the data volume's pre-upgrade copies are untouched.
+        Assert.DoesNotContain(Directory.GetFiles(_share.Path), f => Path.GetFileName(f).StartsWith("maple-", StringComparison.Ordinal)
+            && !Path.GetFileName(f).StartsWith("maple-backup-", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -191,6 +169,7 @@ public sealed class BackupApiTests : IAsyncLifetime
 
         var run = await _app.Services.GetRequiredService<BackupLauncher>().LastRun;
         Assert.Equal(BackupOutcome.Stopped, run!.Outcome);
+        Assert.Empty(Directory.GetFiles(_share.Path));
         Assert.Equal(HttpStatusCode.Conflict, (await _admin.PostAsync("/api/v1/admin/backup/stop")).StatusCode);
     }
 
@@ -198,18 +177,17 @@ public sealed class BackupApiTests : IAsyncLifetime
     public async Task Failures_are_audited_and_two_in_a_row_are_a_problem()
     {
         await SaveAsync(Request());
-        _targets.Failure = new BackupTargetException(BackupError.Unreachable, "Couldn't reach 192.168.1.20 on port 445 within 5 seconds.");
+        _targets.Failure = new BackupTargetException(BackupError.NotConnected, FolderBackupTarget.MissingMessage(_share.Path));
 
         await RunAndWaitAsync();
         Assert.Null((await StatusAsync()).Problem);
         await RunAndWaitAsync();
         var problem = (await StatusAsync()).Problem!;
 
-        Assert.Equal((2, BackupError.Unreachable, (DateTime?)null), (problem.ConsecutiveFailures, problem.Error, problem.LastSuccessAtUtc));
+        Assert.Equal((2, BackupError.NotConnected, (DateTime?)null), (problem.ConsecutiveFailures, problem.Error, problem.LastSuccessAtUtc));
         var audit = await _admin.GetJsonAsync<AuditPageResponse>("/api/v1/admin/audit?filter=Admin");
-        Assert.Equal(2, audit!.Items.Count(e => e.Event == AuditEvent.BackupFailed && e.Detail.Contains("port 445", StringComparison.Ordinal)));
-        Assert.Contains(audit.Items, e => e.Event == AuditEvent.BackupSettingsChanged && e.Detail.StartsWith("Backup set up:", StringComparison.Ordinal));
-        Assert.Contains(audit.Items, e => e.Detail.StartsWith("Started a backup to", StringComparison.Ordinal));
+        Assert.Equal(2, audit!.Items.Count(e => e.Event == AuditEvent.BackupFailed && e.Detail.Contains("Backup folder not connected", StringComparison.Ordinal)));
+        Assert.Contains(audit.Items, e => e.Detail == $"Started a backup to {_share.Path} by hand.");
         Assert.True((await _admin.GetJsonAsync<AuditVerifyResponse>("/api/v1/admin/audit/verify"))!.Intact);
     }
 
@@ -225,7 +203,7 @@ public sealed class BackupApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Turning_it_off_forgets_the_password_and_keeps_the_files()
+    public async Task Turning_it_off_keeps_the_files_and_the_history()
     {
         await SaveAsync(Request());
         var run = await RunAndWaitAsync();
@@ -234,19 +212,19 @@ public sealed class BackupApiTests : IAsyncLifetime
 
         var status = await StatusAsync();
         Assert.Null(status.Settings);
-        Assert.Single(status.Runs); // history stays
+        Assert.Null(status.Problem);
+        Assert.Single(status.Runs);
         Assert.True(File.Exists(Path.Combine(_share.Path, run!.Name!)));
         Assert.Equal(HttpStatusCode.NotFound, (await _admin.DeleteAsync("/api/v1/admin/backup")).StatusCode);
-        await ExpectInvalidAsync(Request(password: null), "password");
     }
 
     [Fact]
-    public async Task Test_connection_is_rate_limited()
+    public async Task Check_folder_is_rate_limited()
     {
         var statuses = new List<HttpStatusCode>();
         for (var i = 0; i < 11; i++)
         {
-            statuses.Add((await _admin.PostJsonAsync("/api/v1/admin/backup/test", Request())).StatusCode);
+            statuses.Add((await _admin.PostAsync("/api/v1/admin/backup/check")).StatusCode);
         }
 
         Assert.Equal(10, statuses.Count(s => s == HttpStatusCode.OK));
@@ -262,11 +240,11 @@ public sealed class BackupApiTests : IAsyncLifetime
         return (await response.Content.ReadFromJsonAsync<BackupSettingsView>(ApiClient.Json, Ct))!;
     }
 
-    private async Task<BackupTestResponse> TestAsync(BackupSettingsRequest request)
+    private async Task<BackupCheckResponse> CheckAsync()
     {
-        var response = await _admin.PostJsonAsync("/api/v1/admin/backup/test", request);
+        var response = await _admin.PostAsync("/api/v1/admin/backup/check");
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(Ct));
-        return (await response.Content.ReadFromJsonAsync<BackupTestResponse>(ApiClient.Json, Ct))!;
+        return (await response.Content.ReadFromJsonAsync<BackupCheckResponse>(ApiClient.Json, Ct))!;
     }
 
     private async Task<BackupRun?> RunAndWaitAsync()
@@ -292,29 +270,123 @@ public sealed class BackupApiTests : IAsyncLifetime
     }
 }
 
-/// <summary>Stands in for the SMB share: a folder, with switches for failures.</summary>
+/// <summary>The real folder target behind <c>MAPLE_BACKUP_DIR</c>: not set, missing, read-only for the server.</summary>
+public sealed class BackupFolderTests : IDisposable
+{
+    private readonly TempDirectory _root = new();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose() => _root.Dispose();
+
+    private static void Chmod(string path, UnixFileMode mode)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, mode);
+        }
+    }
+
+    [Fact]
+    public async Task Without_MAPLE_BACKUP_DIR_the_feature_is_not_set_up()
+    {
+        await using var app = new MapleAppFactory();
+        using var admin = new ApiClient(app);
+        await admin.SignUpAsync("admin");
+
+        var status = (await admin.GetJsonAsync<BackupStatusResponse>("/api/v1/admin/backup"))!;
+        Assert.Null(status.Folder);
+        Assert.Null(status.Settings);
+
+        var refused = await admin.PutJsonAsync("/api/v1/admin/backup", new BackupSettingsRequest("03:00", "UTC"));
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains(MapleOptions.BackupDirectoryKey, await refused.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+
+        var check = (await (await admin.PostAsync("/api/v1/admin/backup/check")).Content.ReadFromJsonAsync<BackupCheckResponse>(ApiClient.Json, Ct))!;
+        Assert.Equal((false, BackupError.NotConfigured), (check.Ok, check.Error));
+    }
+
+    [Fact]
+    public async Task A_missing_folder_is_not_connected_and_is_never_created()
+    {
+        var folder = Path.Combine(_root.Path, "backup-target");
+        await using var app = new MapleAppFactory { Settings = { [MapleOptions.BackupDirectoryKey] = folder } };
+        using var admin = new ApiClient(app);
+        await admin.SignUpAsync("admin");
+
+        var status = (await admin.GetJsonAsync<BackupStatusResponse>("/api/v1/admin/backup"))!;
+        Assert.Equal((folder, false, BackupError.NotConnected), (status.Folder!.Path, status.Folder.Connected, status.Folder.Error));
+        Assert.StartsWith("Backup folder not connected", status.Folder.Message, StringComparison.Ordinal);
+
+        var check = (await (await admin.PostAsync("/api/v1/admin/backup/check")).Content.ReadFromJsonAsync<BackupCheckResponse>(ApiClient.Json, Ct))!;
+        Assert.Equal((false, BackupError.NotConnected), (check.Ok, check.Error));
+
+        (await admin.PutJsonAsync("/api/v1/admin/backup", new BackupSettingsRequest("03:00", "UTC"))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsync("/api/v1/admin/backup/run")).StatusCode);
+        var run = await app.Services.GetRequiredService<BackupLauncher>().LastRun;
+        Assert.Equal((BackupOutcome.Failed, BackupError.NotConnected), (run!.Outcome, run.Error));
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public async Task A_folder_the_server_cannot_write_to_says_so_in_plain_words()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.UserName == "root", "needs Unix permissions and a user other than root");
+        var folder = Path.Combine(_root.Path, "locked");
+        Directory.CreateDirectory(folder);
+        Chmod(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            await using var app = new MapleAppFactory { Settings = { [MapleOptions.BackupDirectoryKey] = folder } };
+            using var admin = new ApiClient(app);
+            await admin.SignUpAsync("admin");
+
+            var check = (await (await admin.PostAsync("/api/v1/admin/backup/check")).Content.ReadFromJsonAsync<BackupCheckResponse>(ApiClient.Json, Ct))!;
+
+            Assert.Equal((false, BackupError.AccessDenied), (check.Ok, check.Error));
+            Assert.Equal($"Maple Notes isn't allowed to write in {folder}. Give the container's user (1654) write access, e.g. uid=1654,gid=1654 " +
+                "in the mount options.", check.Message);
+        }
+        finally
+        {
+            Chmod(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
+    public void Deleting_in_a_folder_that_does_not_allow_it_is_access_denied()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.UserName == "root", "needs Unix permissions and a user other than root");
+        var folder = Path.Combine(_root.Path, "no-delete");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "old.tar"), "x");
+        Chmod(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            using var target = new FolderBackupTarget(folder);
+            var ex = Assert.Throws<BackupTargetException>(() => target.Delete("old.tar"));
+            Assert.Equal(BackupError.AccessDenied, ex.Code);
+        }
+        finally
+        {
+            Chmod(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+}
+
+/// <summary>Stands in for the mounted folder: a temporary folder, with switches for failures.</summary>
 /// <param name="folder">The folder.</param>
 internal sealed class FakeTargets(string folder) : IBackupTargetFactory
 {
-    public List<(BackupConnection Connection, string Password)> Opened { get; } = [];
-
     public BackupTargetException? Failure { get; set; }
 
     public bool CannotDelete { get; set; }
 
     public Action? BeforeCreate { get; set; }
 
-    public IBackupTarget Open(BackupConnection settings, string password)
-    {
-        lock (Opened)
-        {
-            Opened.Add((settings, password));
-        }
+    public string? Location => folder;
 
-        return new Target(this, folder);
-    }
-
-    public string? Describe(IBackupTarget target) => "SMB 3.1.1 · signed";
+    public IBackupTarget Open() => new Target(this, folder);
 
     private sealed class Target(FakeTargets owner, string folder) : FolderBackupTarget(folder)
     {
@@ -340,9 +412,9 @@ internal sealed class FakeTargets(string folder) : IBackupTargetFactory
 
         public override void Delete(string name)
         {
-            if (owner.CannotDelete)
+            if (owner.CannotDelete && !name.EndsWith(BackupArchiveName.PartialSuffix, StringComparison.Ordinal))
             {
-                throw new BackupTargetException(BackupError.AccessDenied, $"Signed in, but this account isn't allowed to delete {name}.");
+                throw new BackupTargetException(BackupError.AccessDenied, $"Maple Notes isn't allowed to delete files in {Location}.");
             }
 
             base.Delete(name);

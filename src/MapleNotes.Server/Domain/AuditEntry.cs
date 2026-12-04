@@ -46,15 +46,15 @@ public enum AuditEvent
     SignedOutEverywhere,
 
     /// <summary>
-    /// An administrator set up, changed or turned off the backup to an SMB share, tested its connection or started a
-    /// backup by hand.
+    /// An administrator turned the scheduled backup to the backup folder on or off, changed its time, checked the folder
+    /// or started a backup by hand.
     /// </summary>
     BackupSettingsChanged,
 
-    /// <summary>A backup to the SMB share failed.</summary>
+    /// <summary>A backup to the backup folder failed.</summary>
     BackupFailed,
 
-    /// <summary>Retention deleted old backups from the share, or found some of them missing.</summary>
+    /// <summary>Retention deleted old backups from the backup folder, or found some of them missing.</summary>
     BackupPruned,
 }
 

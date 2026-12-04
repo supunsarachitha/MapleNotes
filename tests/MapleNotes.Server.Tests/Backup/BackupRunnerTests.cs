@@ -185,14 +185,14 @@ public sealed class BackupRunnerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Too_little_space_on_the_share_fails_before_writing()
+    public async Task Too_little_space_in_the_folder_fails_before_writing()
     {
         var target = new HookedTarget(_share.Path) { Free = 1_000 };
 
         var run = await RunAsync(() => target);
 
         Assert.Equal(BackupError.NoSpace, run.Error);
-        Assert.StartsWith("The share has 1000 bytes free; this backup needs about", run.Message, StringComparison.Ordinal);
+        Assert.StartsWith("The backup folder has 1000 bytes free; this backup needs about", run.Message, StringComparison.Ordinal);
         Assert.Empty(Directory.GetFiles(_share.Path));
     }
 

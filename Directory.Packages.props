@@ -14,11 +14,6 @@
     <PackageVersion Include="SQLite3MC.PCLRaw.bundle" Version="2.4.0" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
     <PackageVersion Include="Scalar.AspNetCore" Version="2.19.0" />
-    <!--
-      SMB2/3 client for the scheduled backup to a NAS share. LGPL-3.0-or-later: a reviewed exception, shipped unmodified
-      as its own SMBLibrary.dll (see docs/licensing.md, "Reviewed exceptions"). Do not change or merge its code.
-    -->
-    <PackageVersion Include="SMBLibrary" Version="1.5.8.1" />
   </ItemGroup>
 
   <ItemGroup Label="Tests">

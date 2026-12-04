@@ -1,29 +1,28 @@
-using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using MapleNotes.Server.Domain;
 using MapleNotes.Server.Features.Audit;
 using MapleNotes.Server.Infrastructure.Configuration;
-using MapleNotes.Server.Infrastructure.Crypto;
 using MapleNotes.Server.Infrastructure.Web;
 
 namespace MapleNotes.Server.Features.Backup;
 
 /// <summary>
-/// The backup to an SMB share as administrators manage it: settings (with the write-only password), Test connection,
-/// status and history, and runs of the configured target.
+/// The scheduled backup to a folder (<c>MAPLE_BACKUP_DIR</c>, normally a network share Docker mounts) as administrators
+/// manage it: the daily schedule, Check folder, status and history, and runs.
 /// </summary>
 /// <param name="state">Saved settings, history and archives.</param>
-/// <param name="keys">Seals the password.</param>
-/// <param name="targets">Opens the share.</param>
+/// <param name="targets">Opens the backup folder.</param>
 /// <param name="runner">Carries out a run.</param>
 /// <param name="activity">The run going now.</param>
-/// <param name="audit">Records settings changes, tests and failures.</param>
+/// <param name="audit">Records settings changes, checks and failures.</param>
 /// <param name="options">Where the data lives (for the size estimate).</param>
+/// <param name="alerts">Tells administrators when backups fail or recover.</param>
 /// <param name="time">Clock.</param>
 public sealed partial class BackupService(
-    BackupStateStore state, KeyMaterial keys, IBackupTargetFactory targets, BackupRunner runner, BackupActivity activity, AuditLog audit,
-    MapleOptions options, TimeProvider time)
+    BackupStateStore state, IBackupTargetFactory targets, BackupRunner runner, BackupActivity activity, AuditLog audit, MapleOptions options,
+    BackupAlerts alerts, TimeProvider time)
 {
     /// <summary>Failed runs in a row after which administrators are alerted.</summary>
     public const int AlertAfterFailures = 2;
@@ -31,8 +30,17 @@ public sealed partial class BackupService(
     /// <summary>How long without a good backup before administrators are alerted.</summary>
     public static readonly TimeSpan AlertAfterNoSuccess = TimeSpan.FromHours(36);
 
-    /// <summary>The longest username, domain or password accepted, in characters.</summary>
-    public const int MaxFieldLength = 256;
+    /// <summary>
+    /// How long the status waits for the folder to answer. A network share whose server is gone can block file calls for
+    /// minutes; the status card says so instead of hanging.
+    /// </summary>
+    public static readonly TimeSpan FolderTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long Check folder waits for its test file to be written, read and deleted.</summary>
+    public static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>The text of Check folder's test file.</summary>
+    public static readonly byte[] CheckContent = "Maple Notes backup folder check. Safe to delete.\n"u8.ToArray();
 
     /// <summary>Returns everything the Backup card shows.</summary>
     /// <param name="nextRunAtUtc">When the schedule runs next (null when off).</param>
@@ -48,7 +56,14 @@ public sealed partial class BackupService(
         var views = runs.Select(r => new BackupRunView(r.Id, r.StartedAtUtc, r.FinishedAtUtc, r.Trigger, r.Outcome, r.Bytes, r.Files, r.Name,
             r.Verified, r.Error, r.Message, r.Warning, r.Deleted,
             r.Name is { } name && plan.TryGetValue(name, out var slot) ? GfsRetention.Label(slot) : null)).ToList();
+        var folder = await FolderAsync(cancellationToken);
+        if (folder is { Connected: true, FreeBytes: null } && runs.FirstOrDefault(r => r.FreeBytes is not null)?.FreeBytes is { } lastFree)
+        {
+            folder = folder with { FreeBytes = lastFree };
+        }
+
         return new BackupStatusResponse(
+            folder,
             settings is null ? null : View(settings),
             activity.Current,
             settings is null ? null : nextRunAtUtc,
@@ -56,14 +71,37 @@ public sealed partial class BackupService(
             views,
             archives.Count,
             archives.Sum(a => a.Bytes),
-            runs.FirstOrDefault(r => r.FreeBytes is not null)?.FreeBytes,
             Problem(settings, runs, time.GetUtcNow().UtcDateTime),
             ServerBytes());
     }
 
     /// <summary>
+    /// Looks at the backup folder without writing: is it there, and how much space is free. Waits at most
+    /// <see cref="FolderTimeout"/>, since a share whose server is gone can block.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>The folder, or null when <c>MAPLE_BACKUP_DIR</c> is not set.</returns>
+    public async Task<BackupFolderView?> FolderAsync(CancellationToken cancellationToken)
+    {
+        if (targets.Location is not { } path)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await Task.Run(() => Inspect(path), cancellationToken).WaitAsync(FolderTimeout, TimeProvider.System, cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            return new BackupFolderView(path, false, BackupError.TimedOut,
+                $"Backup folder not connected: {path} didn't answer within {FolderTimeout.TotalSeconds:0} seconds. Is the NAS switched on?", null);
+        }
+    }
+
+    /// <summary>
     /// Whether backups are failing: <see cref="AlertAfterFailures"/> failed runs in a row, or no good backup for
-    /// <see cref="AlertAfterNoSuccess"/> (counted from the setup until the first). Stopped runs count neither way.
+    /// <see cref="AlertAfterNoSuccess"/> (counted from turning backups on until the first). Stopped runs count neither way.
     /// </summary>
     /// <param name="settings">The settings; no problem while backups are off.</param>
     /// <param name="runs">History, newest first.</param>
@@ -90,15 +128,19 @@ public sealed partial class BackupService(
         return new BackupProblem(failures, lastSuccess, failures > 0 ? latest?.Error : null, failures > 0 ? latest?.Message : null);
     }
 
-    /// <summary>Saves the settings.</summary>
-    /// <param name="request">What was typed.</param>
+    /// <summary>Turns daily backups on, or changes their time or the read-back check.</summary>
+    /// <param name="request">What was chosen.</param>
     /// <param name="admin">The administrator, for the audit log.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The saved settings.</returns>
-    /// <exception cref="ApiValidationException">A value is invalid, or the password must be typed again.</exception>
+    /// <exception cref="ApiValidationException">No folder is configured, or a value is invalid.</exception>
     public async Task<BackupSettingsView> SaveAsync(BackupSettingsRequest request, string? admin, CancellationToken cancellationToken)
     {
-        var connection = ParseConnection(request);
+        if (targets.Location is null)
+        {
+            throw new ApiValidationException("folder", $"Set {MapleOptions.BackupDirectoryKey} for the container first: see Backups in the docs.");
+        }
+
         var timeOfDay = (request.TimeOfDay ?? "").Trim();
         if (!TimeOfDayPattern().IsMatch(timeOfDay))
         {
@@ -112,31 +154,11 @@ public sealed partial class BackupService(
         }
 
         var before = await state.GetSettingsAsync(cancellationToken);
-        var tag = await state.GetOrCreateTagAsync(cancellationToken);
-        string? sealedPassword;
-        var passwordReplaced = false;
-        if (!string.IsNullOrEmpty(request.Password))
-        {
-            sealedPassword = BackupPasswordSealer.Seal(keys, tag, connection, CheckPassword(request.Password));
-            passwordReplaced = true;
-        }
-        else if (before is { PasswordSealed: { } saved } && BackupPasswordSealer.SameCredentialTarget(before.Connection, connection))
-        {
-            // Re-sealed for the new address only when server, share and user are the same: the folder may change.
-            var password = BackupPasswordSealer.Open(keys, tag, before.Connection, saved)
-                ?? throw new ApiValidationException("password", "Type the password again.");
-            sealedPassword = BackupPasswordSealer.Seal(keys, tag, connection, password);
-        }
-        else
-        {
-            throw new ApiValidationException("password", before is null
-                ? "Type the password of the account on the server."
-                : "Type the password again: the server, share or username changed.");
-        }
-
-        var after = new BackupSettings(connection, sealedPassword, timeOfDay, zoneId, true, before?.SetUpAtUtc ?? time.GetUtcNow().UtcDateTime);
+        await state.GetOrCreateTagAsync(cancellationToken);
+        var after = new BackupSettings(timeOfDay, zoneId, request.VerifyAfterUpload ?? before?.VerifyAfterUpload ?? true,
+            before?.SetUpAtUtc ?? time.GetUtcNow().UtcDateTime);
         await state.SaveSettingsAsync(after, cancellationToken);
-        if (Changes(before, after, passwordReplaced) is { Length: > 0 } changes)
+        if (Changes(before, after, targets.Location) is { Length: > 0 } changes)
         {
             await audit.RecordAsync(AuditEvent.BackupSettingsChanged, admin, changes, cancellationToken);
         }
@@ -144,14 +166,13 @@ public sealed partial class BackupService(
         return View(after);
     }
 
-    /// <summary>Turns the backup off and forgets the password. Files on the share are never touched.</summary>
+    /// <summary>Turns daily backups off. Files in the folder are never touched.</summary>
     /// <param name="admin">The administrator, for the audit log.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <returns>False when it was not set up.</returns>
+    /// <returns>False when they were off.</returns>
     public async Task<bool> TurnOffAsync(string? admin, CancellationToken cancellationToken)
     {
-        var before = await state.GetSettingsAsync(cancellationToken);
-        if (before is null)
+        if (await state.GetSettingsAsync(cancellationToken) is null)
         {
             return false;
         }
@@ -160,48 +181,46 @@ public sealed partial class BackupService(
         await state.SaveSettingsAsync(null, cancellationToken);
         await state.SaveAlertAsync(new BackupAlertState(false, null), cancellationToken);
         await audit.RecordAsync(AuditEvent.BackupSettingsChanged, admin,
-            $"Backup to {before.Connection.Display} turned off; the saved password was deleted. Files on the share were kept.", cancellationToken);
+            $"Daily backup to {targets.Location ?? "the backup folder"} turned off. Files in the folder were kept.", cancellationToken);
         return true;
     }
 
     /// <summary>
-    /// Tests the typed settings: reaches the server, signs in, opens the share, creates the folder, writes and deletes a
-    /// small test file, and reads the free space. The saved password is used only for the saved server, share and user.
+    /// Check folder: writes a small test file, reads it back, deletes it, and reads the free space. Waits at most
+    /// <see cref="CheckTimeout"/>.
     /// </summary>
-    /// <param name="request">What was typed.</param>
     /// <param name="admin">The administrator, for the audit log.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>The result, in plain words.</returns>
-    public async Task<BackupTestResponse> TestAsync(BackupSettingsRequest request, string? admin, CancellationToken cancellationToken)
+    public async Task<BackupCheckResponse> CheckAsync(string? admin, CancellationToken cancellationToken)
     {
-        var connection = ParseConnection(request);
-        var before = await state.GetSettingsAsync(cancellationToken);
-        string password;
-        if (!string.IsNullOrEmpty(request.Password))
+        if (targets.Location is not { } location)
         {
-            password = CheckPassword(request.Password);
-        }
-        else if (before is { PasswordSealed: { } saved } && BackupPasswordSealer.SameCredentialTarget(before.Connection, connection)
-            && BackupPasswordSealer.Open(keys, await state.GetOrCreateTagAsync(cancellationToken), before.Connection, saved) is { } opened)
-        {
-            password = opened;
-        }
-        else
-        {
-            throw new ApiValidationException("password", "Type the password to test the connection.");
+            return new BackupCheckResponse(false, BackupError.NotConfigured,
+                $"No backup folder is set up: set {MapleOptions.BackupDirectoryKey} for the container.", null, null, null);
         }
 
-        var result = await Task.Run(() => Probe(connection, password), cancellationToken);
+        BackupCheckResponse result;
+        try
+        {
+            result = await Task.Run(Probe, cancellationToken).WaitAsync(CheckTimeout, TimeProvider.System, cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            result = new BackupCheckResponse(false, BackupError.TimedOut,
+                $"Backup folder not connected: {location} didn't answer within {CheckTimeout.TotalSeconds:0} seconds. Is the NAS switched on?",
+                location, null, null);
+        }
+
         await audit.RecordAsync(AuditEvent.BackupSettingsChanged, admin,
-            $"Tested the backup connection to {connection.Display} as {connection.Username}: " +
-            (result.Ok ? "it worked." : $"it failed ({result.Message})"), cancellationToken);
+            $"Checked the backup folder {location}: " + (result.Ok ? "it worked." : $"it failed ({result.Message})"), cancellationToken);
         return result;
     }
 
     /// <summary>Runs the configured backup (scheduled, catch-up or by hand) and records failures in the audit log.</summary>
     /// <param name="trigger">What started it.</param>
     /// <param name="cancellationToken">Stops it (server shutdown).</param>
-    /// <returns>The run, or null when no backup is set up.</returns>
+    /// <returns>The run, or null when daily backups are off.</returns>
     /// <exception cref="BackupBusyException">Another run or a compaction is going.</exception>
     public async Task<BackupRun?> RunConfiguredAsync(BackupTrigger trigger, CancellationToken cancellationToken)
     {
@@ -211,18 +230,14 @@ public sealed partial class BackupService(
             return null;
         }
 
-        var tag = await state.GetOrCreateTagAsync(cancellationToken);
-        var password = settings.PasswordSealed is { } saved ? BackupPasswordSealer.Open(keys, tag, settings.Connection, saved) : null;
-        var run = await runner.RunAsync(
-            () => password is null
-                ? throw new BackupTargetException(BackupError.NotConfigured, "The saved password can't be used. Type it again in the backup settings.")
-                : targets.Open(settings.Connection, password),
-            trigger, settings.VerifyAfterUpload, cancellationToken);
+        var run = await runner.RunAsync(targets.Open, trigger, settings.VerifyAfterUpload, cancellationToken, Zone(settings.TimeZone));
         if (run.Outcome == BackupOutcome.Failed)
         {
-            await audit.RecordAsync(AuditEvent.BackupFailed, "", $"Backup to {settings.Connection.Display} failed: {run.Message}", CancellationToken.None);
+            await audit.RecordAsync(AuditEvent.BackupFailed, "", $"Backup to {targets.Location ?? "the backup folder"} failed: {run.Message}",
+                CancellationToken.None);
         }
 
+        await alerts.EvaluateAsync(CancellationToken.None);
         return run;
     }
 
@@ -230,11 +245,8 @@ public sealed partial class BackupService(
     /// <param name="admin">The administrator.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A task that completes when recorded.</returns>
-    public async Task RecordManualStartAsync(string? admin, CancellationToken cancellationToken)
-    {
-        var settings = await state.GetSettingsAsync(cancellationToken);
-        await audit.RecordAsync(AuditEvent.BackupSettingsChanged, admin, $"Started a backup to {settings?.Connection.Display} by hand.", cancellationToken);
-    }
+    public Task RecordManualStartAsync(string? admin, CancellationToken cancellationToken) =>
+        audit.RecordAsync(AuditEvent.BackupSettingsChanged, admin, $"Started a backup to {targets.Location} by hand.", cancellationToken);
 
     /// <summary>The time zone of a stored schedule; UTC when unknown.</summary>
     /// <param name="id">IANA zone.</param>
@@ -242,16 +254,46 @@ public sealed partial class BackupService(
     public static TimeZoneInfo Zone(string? id) =>
         id is not null && TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone) ? zone : TimeZoneInfo.Utc;
 
-    private BackupTestResponse Probe(BackupConnection connection, string password)
+    private BackupFolderView Inspect(string path)
     {
-        using var target = targets.Open(connection, password);
+        using var target = targets.Open();
         try
         {
             target.EnsureFolder();
-            var probe = $".maple-backup-test-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(4))}";
+            return new BackupFolderView(path, true, null, null, target.FreeBytes());
+        }
+        catch (BackupTargetException ex)
+        {
+            return new BackupFolderView(path, false, ex.Code, ex.Message, null);
+        }
+    }
+
+    private BackupCheckResponse Probe()
+    {
+        using var target = targets.Open();
+        try
+        {
+            target.EnsureFolder();
+            var probe = $".maple-backup-check-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(4))}";
             using (var file = target.Create(probe))
             {
-                file.Write("Maple Notes backup test. Safe to delete.\n"u8);
+                file.Write(CheckContent);
+            }
+
+            byte[] readBack;
+            using (var input = target.OpenRead(probe))
+            using (var copy = new MemoryStream())
+            {
+                input.CopyTo(copy);
+                readBack = copy.ToArray();
+            }
+
+            if (!readBack.AsSpan().SequenceEqual(CheckContent))
+            {
+                TryDelete(target, probe);
+                return new BackupCheckResponse(false, BackupError.VerifyFailed,
+                    $"The test file read back from {target.Location} didn't match what was written ({readBack.Length} of {CheckContent.Length} bytes).",
+                    target.Location, null, null);
             }
 
             string? warning = null;
@@ -261,87 +303,59 @@ public sealed partial class BackupService(
             }
             catch (BackupTargetException ex) when (ex.Code == BackupError.AccessDenied)
             {
-                warning = $"This account can't delete files, so Maple Notes can't remove old backups: rotate them on the NAS. " +
-                    $"The test file {probe} was left in the folder.";
+                warning = $"Maple Notes can write here but isn't allowed to delete, so it can't remove old backups: the test file {probe} was left " +
+                    "in the folder. Allow deleting, or remove old copies on the NAS yourself.";
             }
 
-            return new BackupTestResponse(true, null, $"Connected. Wrote and removed a test file in {target.Location}.", target.Location,
-                targets.Describe(target), target.FreeBytes(), warning);
+            return new BackupCheckResponse(true, null, $"The folder works: wrote, read back and removed a test file in {target.Location}.",
+                target.Location, target.FreeBytes(), warning);
         }
         catch (BackupTargetException ex)
         {
-            return new BackupTestResponse(false, ex.Code, ex.Message, target.Location, targets.Describe(target), null, null);
+            return new BackupCheckResponse(false, ex.Code, ex.Message, target.Location, null, null);
         }
-        catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException or InvalidOperationException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new BackupTestResponse(false, BackupError.Failed, $"The connection failed: {ex.Message}", target.Location, targets.Describe(target), null, null);
+            return new BackupCheckResponse(false, BackupError.Failed, $"Couldn't use the backup folder: {ex.Message}", target.Location, null, null);
         }
     }
 
-    private static BackupConnection ParseConnection(BackupSettingsRequest request)
+    private static void TryDelete(IBackupTarget target, string name)
     {
-        if (!SmbAddress.TryParse(request.Address, request.Folder, out var address, out var error))
+        try
         {
-            throw new ApiValidationException("address", error);
+            target.Delete(name);
         }
-
-        var username = (request.Username ?? "").Trim();
-        if (username.Length == 0 || username.Length > MaxFieldLength || username.Any(char.IsControl))
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BackupTargetException)
         {
-            throw new ApiValidationException("username", "Type the username of the account on the server.");
+            // Left for the administrator; it is a tiny, clearly named file.
         }
-
-        var domain = (request.Domain ?? "").Trim();
-        if (domain.Length > MaxFieldLength || domain.Any(char.IsControl))
-        {
-            throw new ApiValidationException("domain", "Use a shorter domain or workgroup, on one line.");
-        }
-
-        return new BackupConnection(address.Host, address.Share, address.Folder, username, domain);
     }
 
-    private static string CheckPassword(string password) =>
-        password.Length <= MaxFieldLength && !password.Any(c => c is '\r' or '\n' or '\0')
-            ? password
-            : throw new ApiValidationException("password", $"Use at most {MaxFieldLength} characters, on one line.");
+    private static BackupSettingsView View(BackupSettings s) => new(s.TimeOfDay, s.TimeZone, s.VerifyAfterUpload);
 
-    private static BackupSettingsView View(BackupSettings s) =>
-        new($@"\\{s.Connection.Host}\{s.Connection.Share}", s.Connection.Folder, s.Connection.Username, s.Connection.Domain, s.PasswordSealed is not null,
-            s.TimeOfDay, s.TimeZone, s.VerifyAfterUpload, s.Connection.Display);
-
-    private static string Changes(BackupSettings? before, BackupSettings after, bool passwordReplaced)
+    private static string Changes(BackupSettings? before, BackupSettings after, string folder)
     {
         static string Schedule(BackupSettings s) => $"daily at {s.TimeOfDay} {s.TimeZone}";
+        static string Check(BackupSettings s) => s.VerifyAfterUpload ? "on" : "off";
         if (before is null)
         {
-            return $"Backup set up: {after.Connection.Display} as {Account(after.Connection)}, {Schedule(after)}.";
+            return $"Daily backup to {folder} turned on: {Schedule(after)}, read-back check {Check(after)}.";
         }
 
-        var changes = new List<string>();
-        if (before.Connection.Display != after.Connection.Display)
-        {
-            changes.Add($"Backup address: {before.Connection.Display} → {after.Connection.Display}.");
-        }
-
-        if (Account(before.Connection) != Account(after.Connection))
-        {
-            changes.Add($"Backup account: {Account(before.Connection)} → {Account(after.Connection)}.");
-        }
-
+        var changes = new StringBuilder();
         if (Schedule(before) != Schedule(after))
         {
-            changes.Add($"Backup time: {Schedule(before)} → {Schedule(after)}.");
+            changes.Append($"Backup time: {Schedule(before)} → {Schedule(after)}. ");
         }
 
-        if (passwordReplaced)
+        if (before.VerifyAfterUpload != after.VerifyAfterUpload)
         {
-            changes.Add("Backup password replaced.");
+            changes.Append($"Backup read-back check: {Check(before)} → {Check(after)}. ");
         }
 
-        return string.Join(" ", changes);
+        return changes.ToString().TrimEnd();
     }
-
-    private static string Account(BackupConnection c) => c.Domain.Length == 0 ? c.Username : $@"{c.Domain}\{c.Username}";
 
     private long ServerBytes()
     {

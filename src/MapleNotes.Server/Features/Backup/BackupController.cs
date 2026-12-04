@@ -9,10 +9,11 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace MapleNotes.Server.Features.Backup;
 
 /// <summary>
-/// The scheduled backup of the whole server to an SMB share (NAS or Windows PC). Administrators only. The share's
-/// password is write-only: it is sealed on the server and never returned.
+/// The scheduled backup of the whole server to a folder (<c>MAPLE_BACKUP_DIR</c>), normally a network share that Docker
+/// mounts into the container. Administrators only. The share's address and password live in the Docker or Portainer
+/// configuration, never in the app.
 /// </summary>
-/// <param name="backups">Settings, tests and status.</param>
+/// <param name="backups">Settings, checks and status.</param>
 /// <param name="launcher">Starts runs in the background.</param>
 /// <param name="activity">The run going now.</param>
 /// <param name="gate">Tells whether the database is being compacted.</param>
@@ -25,7 +26,7 @@ namespace MapleNotes.Server.Features.Backup;
 public sealed class BackupController(
     BackupService backups, BackupLauncher launcher, BackupActivity activity, BackupRunGate gate, BackupScheduleClock schedule) : ControllerBase
 {
-    /// <summary>Returns the settings (without the password), the run going now, the next run and recent runs.</summary>
+    /// <summary>Returns the folder, the schedule, the run going now, the next run and recent runs.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The status.</returns>
     /// <response code="200">The status.</response>
@@ -34,16 +35,12 @@ public sealed class BackupController(
     public async Task<BackupStatusResponse> Get(CancellationToken cancellationToken) =>
         await backups.GetStatusAsync(await schedule.NextRunAtUtcAsync(cancellationToken), cancellationToken);
 
-    /// <summary>Sets up or changes the backup.</summary>
-    /// <remarks>
-    /// Without a password the saved one is kept, but only while the server, share and username stay the same: otherwise
-    /// a saved password could be pointed at another server.
-    /// </remarks>
+    /// <summary>Turns daily backups on, or changes their time or the read-back check.</summary>
     /// <param name="request">The settings.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The saved settings.</returns>
     /// <response code="200">Saved.</response>
-    /// <response code="400">A value is invalid, or the password must be typed again.</response>
+    /// <response code="400">A value is invalid, or no backup folder is configured.</response>
     [HttpPut]
     [RequiresRecentConfirmation]
     [ProducesResponseType<BackupSettingsView>(StatusCodes.Status200OK)]
@@ -55,26 +52,21 @@ public sealed class BackupController(
         return saved;
     }
 
-    /// <summary>Tests the typed settings: connects, signs in, creates the folder, writes and deletes a test file.</summary>
-    /// <param name="request">The settings; time of day and zone are ignored.</param>
+    /// <summary>Check folder: writes, reads back and deletes a small test file in the backup folder.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>What happened, in plain words.</returns>
-    /// <response code="200">The result (also when the connection failed).</response>
-    /// <response code="400">A value is invalid, or the password must be typed.</response>
-    /// <response code="429">More than 10 tests a minute.</response>
-    [HttpPost("test")]
-    [RequiresRecentConfirmation]
-    [EnableRateLimiting(RateLimitPolicies.BackupTest)]
-    [ProducesResponseType<BackupTestResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    public Task<BackupTestResponse> Test(BackupSettingsRequest request, CancellationToken cancellationToken) =>
-        backups.TestAsync(request, User.Identity?.Name, cancellationToken);
+    /// <response code="200">The result (also when the folder failed).</response>
+    /// <response code="429">More than 10 checks a minute.</response>
+    [HttpPost("check")]
+    [EnableRateLimiting(RateLimitPolicies.BackupCheck)]
+    [ProducesResponseType<BackupCheckResponse>(StatusCodes.Status200OK)]
+    public Task<BackupCheckResponse> Check(CancellationToken cancellationToken) => backups.CheckAsync(User.Identity?.Name, cancellationToken);
 
     /// <summary>Starts a backup now (Back up now). It only writes, so it needs no fresh confirmation.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>Accepted; follow progress with GET.</returns>
     /// <response code="202">Started.</response>
-    /// <response code="409">Not set up, already running, or the database is being compacted.</response>
+    /// <response code="409">Daily backups are off, one is already running, or the database is being compacted.</response>
     [HttpPost("run")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -82,7 +74,7 @@ public sealed class BackupController(
     {
         if ((await backups.GetStatusAsync(null, cancellationToken)).Settings is null)
         {
-            return Problem(statusCode: StatusCodes.Status409Conflict, title: "Set up the backup first.");
+            return Problem(statusCode: StatusCodes.Status409Conflict, title: "Turn on daily backups first.");
         }
 
         if (gate.Holder == ExclusiveTask.Compaction)
@@ -109,11 +101,11 @@ public sealed class BackupController(
     public IActionResult Stop() =>
         activity.Stop() ? NoContent() : Problem(statusCode: StatusCodes.Status409Conflict, title: "No backup is running.");
 
-    /// <summary>Turns the backup off and deletes the saved password. Files already on the share are kept.</summary>
+    /// <summary>Turns daily backups off. Files already in the folder are kept.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>No content.</returns>
     /// <response code="204">Turned off.</response>
-    /// <response code="404">No backup was set up.</response>
+    /// <response code="404">Daily backups were off.</response>
     [HttpDelete]
     [RequiresRecentConfirmation]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

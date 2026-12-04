@@ -45,18 +45,6 @@ DENIED_PATTERNS = ("GPL", "SSPL", "BUSL", "Elastic", "Commons-Clause", "NonComme
 # Packages whose metadata points at a URL or file rather than an SPDX expression, resolved after manual review.
 # Format: package id (lower case) -> (SPDX id, reason / where it was verified).
 REVIEWED: dict[str, tuple[str, str]] = {}
-# Shipped packages under a license outside ALLOWED, each accepted after review and recorded in docs/licensing.md
-# ("Reviewed exceptions"). Matched exactly on package id, version AND license: another package with the same license,
-# an update to another version, or a changed license still fails until it is reviewed again. This is not a general
-# allowance for the license.
-# Format: package id (lower case) -> (version, SPDX license, reason).
-SHIPPED_EXCEPTIONS: dict[str, tuple[str, str, str]] = {
-    "smblibrary": (
-        "1.5.8.1", "LGPL-3.0-or-later",
-        "SMB2/3 client for the scheduled backup to a NAS share; shipped unmodified as its own SMBLibrary.dll, which users "
-        "may replace; license texts and source link in THIRD-PARTY-NOTICES.md",
-    ),
-}
 # Build-time-only packages accepted after review (matched by name prefix). Still a failure if ever shipped.
 ACCEPTED_BUILD_TIME = {
     "lightningcss": "MPL-2.0 CSS compiler run by Tailwind/Vite during the build; only its output ships",
@@ -192,14 +180,7 @@ def build_time_nuget_packages(shipped: set[tuple[str, str]]) -> list[Package]:
     return list(found.values())
 
 
-def is_shipped_exception(pkg: Package) -> bool:
-    exception = SHIPPED_EXCEPTIONS.get(pkg.name.lower())
-    return exception is not None and pkg.shipped and (pkg.version, pkg.license) == exception[:2]
-
-
 def license_text_for(license_value: str, copyright_line: str) -> str:
-    if license_value == "LGPL-3.0-or-later":
-        return "__LGPL3__"  # the LGPL-3.0 and GPL-3.0 texts are included once, see write_notices
     if license_value == "MIT":
         return MIT_TEMPLATE.format(copyright=copyright_line or "Copyright (c) the package authors")
     if license_value == "Apache-2.0":
@@ -270,25 +251,12 @@ def write_notices(path: Path, packages: list[Package]) -> None:
         if text == "__APACHE__":
             lines += ["Licensed under the Apache License, Version 2.0; full text in the next section.", ""]
             continue
-        if text == "__LGPL3__":
-            lines += [
-                "Licensed under the GNU Lesser General Public License, version 3 or later. It is shipped unmodified, as its own",
-                "assembly (`SMBLibrary.dll` in `/app`), which is loaded at run time and can be replaced with another build of the",
-                "same library. Source code: " + ", ".join(f"<{m.url}> (version {m.version})" for m in members) + ".",
-                "The LGPL-3.0 text is below; it builds on the GPL-3.0, whose text follows the Apache License.",
-                "",
-                "```text", (NOTICES_DIR / "LGPL-3.0.txt").read_text().strip(), "```", "",
-            ]
-            continue
         if text.startswith("__SPDX__"):
             lines += [f"Licensed under {text[8:]}.", ""]
             continue
         lines += ["```text", text, "```", ""]
 
     lines += ["## Apache License 2.0", "", "```text", apache, "```", ""]
-    if any(p.license == "LGPL-3.0-or-later" for p in shipped):
-        lines += ["## GNU General Public License 3.0", "", "Referred to by the GNU Lesser General Public License above.", "",
-                  "```text", (NOTICES_DIR / "GPL-3.0.txt").read_text().strip(), "```", ""]
     # Code compiled into shipped binaries (native libraries, WebAssembly) that the package metadata does not list.
     for embedded in sorted(NOTICES_DIR.glob("*-embedded.md")):
         lines += [embedded.read_text().strip(), ""]
@@ -309,8 +277,6 @@ def main() -> int:
     failures, warnings = [], []
     for pkg in sorted(packages, key=lambda p: (p.ecosystem, not p.shipped, p.name.lower())):
         verdict = spdx_verdict(pkg.license)
-        if is_shipped_exception(pkg):
-            verdict = "allowed"  # reviewed exception, see SHIPPED_EXCEPTIONS
         if verdict == "unknown" and not pkg.shipped and any(pkg.name.startswith(p) for p in ACCEPTED_BUILD_TIME):
             verdict = "allowed"
         scope = "shipped" if pkg.shipped else "build-time"

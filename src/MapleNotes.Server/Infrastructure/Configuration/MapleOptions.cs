@@ -55,6 +55,12 @@ public sealed class MapleOptions
     /// </summary>
     public const string PushContactKey = "MAPLE_PUSH_CONTACT";
 
+    /// <summary>
+    /// Environment variable with the folder in the container that scheduled backups are written to, normally a network
+    /// share Docker mounts there (e.g. <c>/app/backup-target</c>). Unset means the feature is not set up.
+    /// </summary>
+    public const string BackupDirectoryKey = "MAPLE_BACKUP_DIR";
+
     /// <summary>The push contact when none is set: the project's page.</summary>
     public const string DefaultPushContact = "https://github.com/supunsarachitha/MapleNotes";
 
@@ -100,6 +106,12 @@ public sealed class MapleOptions
     /// <summary>Contact sent to push services with each notification (see <see cref="PushContactKey"/>).</summary>
     public string PushContact { get; init; } = DefaultPushContact;
 
+    /// <summary>
+    /// Absolute path of the folder scheduled backups go to (see <see cref="BackupDirectoryKey"/>), or null when backups to
+    /// a folder are not set up.
+    /// </summary>
+    public string? BackupDirectory { get; init; }
+
     /// <summary>Path of the encrypted SQLite database file.</summary>
     public string DatabasePath => Path.Combine(DataDirectory, "maple.db");
 
@@ -126,10 +138,12 @@ public sealed class MapleOptions
     {
         var dataDirectory = configuration[DataDirectoryKey];
         dataDirectory = string.IsNullOrWhiteSpace(dataDirectory) ? "data" : dataDirectory.Trim();
+        var fullDataDirectory = Path.GetFullPath(dataDirectory, contentRootPath);
 
         return new MapleOptions
         {
-            DataDirectory = Path.GetFullPath(dataDirectory, contentRootPath),
+            DataDirectory = fullDataDirectory,
+            BackupDirectory = ReadBackupDirectory(configuration, fullDataDirectory),
             AllowRegistration = ReadBoolean(configuration, AllowRegistrationKey, defaultValue: false),
             MaxUploadMegabytes = ReadInteger(configuration, MaxUploadMegabytesKey, defaultValue: 25, min: 1, max: 2048),
             DefaultEncryption = ReadBoolean(configuration, DefaultEncryptionKey, defaultValue: true),
@@ -177,6 +191,31 @@ public sealed class MapleOptions
                 $"The data directory '{DataDirectory}' is not writable. In Docker, make sure the volume mounted at " +
                 "/app/data is writable by UID 1654 (for a bind mount: sudo chown -R 1654:1654 <host-dir>).", ex);
         }
+    }
+
+    private static string? ReadBackupDirectory(IConfiguration configuration, string dataDirectory)
+    {
+        var raw = configuration[BackupDirectoryKey]?.Trim();
+        if (string.IsNullOrEmpty(raw))
+        {
+            return null;
+        }
+
+        if (!Path.IsPathFullyQualified(raw))
+        {
+            throw new MapleStartupException($"{BackupDirectoryKey} must be an absolute path in the container, such as /app/backup-target (got '{raw}').");
+        }
+
+        var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raw));
+        var data = Path.TrimEndingDirectorySeparator(dataDirectory);
+        if (folder == data || folder.StartsWith(data + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            || data.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            throw new MapleStartupException(
+                $"{BackupDirectoryKey} ('{folder}') must be outside the data directory ('{data}'): a backup kept on the same volume is lost with it.");
+        }
+
+        return folder;
     }
 
     private static bool ReadBoolean(IConfiguration configuration, string key, bool defaultValue)

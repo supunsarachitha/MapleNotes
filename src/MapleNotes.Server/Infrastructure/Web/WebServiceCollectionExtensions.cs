@@ -121,7 +121,7 @@ internal static class WebServiceCollectionExtensions
                 context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? RateLimitPolicies.ClientPartition(context.Connection.RemoteIpAddress),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 
-            limiter.AddPolicy(RateLimitPolicies.BackupTest, context => RateLimitPartition.GetFixedWindowLimiter(
+            limiter.AddPolicy(RateLimitPolicies.BackupCheck, context => RateLimitPartition.GetFixedWindowLimiter(
                 context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? RateLimitPolicies.ClientPartition(context.Connection.RemoteIpAddress),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
         });

@@ -1,52 +1,36 @@
+using MapleNotes.Server.Infrastructure.Configuration;
+
 namespace MapleNotes.Server.Features.Backup;
 
-/// <summary>Why a backup run or a connection test failed, as a code the web app turns into advice.</summary>
+/// <summary>Why a backup run or a folder check failed, as a code the web app turns into advice.</summary>
 public enum BackupError
 {
-    /// <summary>No backup is set up, or its password is missing.</summary>
+    /// <summary>No backup folder is configured (<c>MAPLE_BACKUP_DIR</c> is not set), or backups are off.</summary>
     NotConfigured,
 
-    /// <summary>The share address cannot be read.</summary>
-    InvalidAddress,
+    /// <summary>The backup folder is missing or read-only: nothing writable is mounted there.</summary>
+    NotConnected,
 
-    /// <summary>The address is not on the local network (only private addresses may be used).</summary>
-    NotOnLan,
-
-    /// <summary>Nothing answered on port 445 in time, or the name does not resolve.</summary>
-    Unreachable,
-
-    /// <summary>The server offers only SMB1, or the connection could not be negotiated.</summary>
-    OldSmbOnly,
-
-    /// <summary>The session would be neither signed nor encrypted.</summary>
-    NotSigned,
-
-    /// <summary>The username or password was refused, or only a guest session was offered.</summary>
-    LoginFailed,
-
-    /// <summary>The server has no share by that name.</summary>
-    NoSuchShare,
-
-    /// <summary>Signed in, but the account cannot create files in the folder.</summary>
+    /// <summary>The folder is there, but this server may not create (or delete) files in it.</summary>
     AccessDenied,
 
-    /// <summary>The share has too little free space for the archive.</summary>
+    /// <summary>The folder has too little free space for the archive.</summary>
     NoSpace,
 
-    /// <summary>The copy read back from the share does not match what was written.</summary>
+    /// <summary>The copy read back from the folder does not match what was written.</summary>
     VerifyFailed,
 
     /// <summary>An administrator stopped the run.</summary>
     Stopped,
 
-    /// <summary>The run took longer than the time limit.</summary>
+    /// <summary>The run took longer than the time limit, or the folder stopped answering.</summary>
     TimedOut,
 
     /// <summary>Anything else; the message says what.</summary>
     Failed,
 }
 
-/// <summary>A failure talking to a backup target, with its code and a plain message.</summary>
+/// <summary>A failure writing to the backup folder, with its code and a plain message.</summary>
 /// <param name="code">What went wrong.</param>
 /// <param name="message">A sentence an administrator can act on.</param>
 /// <param name="inner">The underlying error, if any.</param>
@@ -62,15 +46,15 @@ public sealed class BackupTargetException(BackupError code, string message, Exce
 public sealed record BackupTargetFile(string Name, long Size);
 
 /// <summary>
-/// The folder a backup goes to. The archive writer, retention and the scheduler only use this interface, so they know
-/// nothing about SMB. Implementations are synchronous: SMB clients for .NET are, and a run happens on its own task.
+/// The folder a backup goes to. The archive writer, retention and the scheduler only use this interface. Calls are
+/// synchronous; a run happens on its own task.
 /// </summary>
 public interface IBackupTarget : IDisposable
 {
-    /// <summary>Where the files go, for messages and the status card (e.g. <c>\\192.168.1.20\backups\maple-notes</c>).</summary>
+    /// <summary>Where the files go, for messages and the status card (e.g. <c>/app/backup-target</c>).</summary>
     string Location { get; }
 
-    /// <summary>Connects (if needed) and creates the folder when it is missing.</summary>
+    /// <summary>Checks that the folder is there; it is never created, since a missing folder means nothing is mounted.</summary>
     void EnsureFolder();
 
     /// <summary>Creates or replaces a file and opens it for writing.</summary>
@@ -101,63 +85,88 @@ public interface IBackupTarget : IDisposable
     long? FreeBytes();
 }
 
-/// <summary>
-/// Opens the configured backup target. The SMB implementation connects with the saved settings; tests replace it with
-/// a folder on disk.
-/// </summary>
+/// <summary>Opens the backup folder. The app uses <see cref="FolderBackupTargetFactory"/>; tests replace it to inject failures.</summary>
 public interface IBackupTargetFactory
 {
-    /// <summary>Opens a target.</summary>
-    /// <param name="settings">Where to connect.</param>
-    /// <param name="password">The account's password (never logged).</param>
-    /// <returns>The target; it is not connected until first used.</returns>
-    IBackupTarget Open(BackupConnection settings, string password);
+    /// <summary>The configured folder (<c>MAPLE_BACKUP_DIR</c>), or null when none is set.</summary>
+    string? Location { get; }
 
-    /// <summary>The SMB dialect and protection of the last connection a target made, for the test result.</summary>
-    /// <param name="target">A target this factory opened.</param>
-    /// <returns>For example "SMB 3.1.1 · signed", or null when unknown.</returns>
-    string? Describe(IBackupTarget target);
+    /// <summary>Opens the folder.</summary>
+    /// <returns>The target.</returns>
+    /// <exception cref="BackupTargetException">No folder is configured.</exception>
+    IBackupTarget Open();
+}
+
+/// <summary>Opens the folder set by <c>MAPLE_BACKUP_DIR</c>.</summary>
+/// <param name="options">The server's settings.</param>
+public sealed class FolderBackupTargetFactory(MapleOptions options) : IBackupTargetFactory
+{
+    /// <inheritdoc />
+    public string? Location => options.BackupDirectory;
+
+    /// <inheritdoc />
+    public IBackupTarget Open() => options.BackupDirectory is { } folder
+        ? new FolderBackupTarget(folder)
+        : throw new BackupTargetException(BackupError.NotConfigured, $"No backup folder is set up: set {MapleOptions.BackupDirectoryKey} for the container.");
 }
 
 /// <summary>
-/// A backup target that is a folder on the server's own disk. Used by tests, and usable with a share that Docker
-/// mounts as a volume.
+/// A backup folder on the server's file system, normally a network share that Docker mounts into the container (a
+/// <c>cifs</c> volume). The folder itself is never created: in a read-only container a missing folder means the share
+/// is not mounted, and creating it elsewhere would only hide that. File-system errors become
+/// <see cref="BackupTargetException"/>s with plain messages.
 /// </summary>
 /// <param name="folder">Absolute path of the folder.</param>
 public class FolderBackupTarget(string folder) : IBackupTarget
 {
+    private const int NoSpaceErrno = 28; // ENOSPC
+    private const int ReadOnlyErrno = 30; // EROFS
+    private const int QuotaErrno = 122; // EDQUOT
+
     /// <inheritdoc />
     public string Location => folder;
 
+    /// <summary>The message for a folder that is not there.</summary>
+    /// <param name="folder">The folder.</param>
+    /// <returns>A sentence.</returns>
+    public static string MissingMessage(string folder) =>
+        $"Backup folder not connected: {folder} isn't there. Check that the share is mounted at this path in the container.";
+
     /// <inheritdoc />
-    public virtual void EnsureFolder() => Directory.CreateDirectory(folder);
+    public virtual void EnsureFolder()
+    {
+        if (!Directory.Exists(folder))
+        {
+            throw new BackupTargetException(BackupError.NotConnected, MissingMessage(folder));
+        }
+    }
 
     /// <inheritdoc />
     public virtual Stream Create(string name) =>
-        new FileStream(PathOf(name), FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16);
+        Guard<Stream>(() => new GuardedStream(new FileStream(PathOf(name), FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16), this));
 
     /// <inheritdoc />
     public virtual Stream OpenRead(string name) =>
-        new FileStream(PathOf(name), FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
+        Guard<Stream>(() => new FileStream(PathOf(name), FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16));
 
     /// <inheritdoc />
-    public virtual void Rename(string from, string to) => File.Move(PathOf(from), PathOf(to), overwrite: true);
+    public virtual void Rename(string from, string to) => Guard(() => File.Move(PathOf(from), PathOf(to), overwrite: true));
 
     /// <inheritdoc />
-    public virtual void Delete(string name) => File.Delete(PathOf(name));
+    public virtual void Delete(string name) => Guard(() => File.Delete(PathOf(name)), deleting: true);
 
     /// <inheritdoc />
     public virtual IReadOnlyList<BackupTargetFile> List() =>
-        Directory.Exists(folder)
+        Guard<IReadOnlyList<BackupTargetFile>>(() => Directory.Exists(folder)
             ? [.. new DirectoryInfo(folder).EnumerateFiles().Select(f => new BackupTargetFile(f.Name, f.Length))]
-            : [];
+            : []);
 
     /// <inheritdoc />
     public virtual long? FreeBytes()
     {
         try
         {
-            return new DriveInfo(folder).AvailableFreeSpace;
+            return Directory.Exists(folder) ? new DriveInfo(folder).AvailableFreeSpace : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -172,14 +181,117 @@ public class FolderBackupTarget(string folder) : IBackupTarget
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>Turns a file-system error into a <see cref="BackupTargetException"/> with advice.</summary>
+    /// <param name="ex">The error.</param>
+    /// <param name="deleting">The operation was a delete.</param>
+    /// <returns>The translated error, or null to let it through unchanged.</returns>
+    public BackupTargetException? Translate(Exception ex, bool deleting = false) => ex switch
+    {
+        BackupTargetException => null,
+        UnauthorizedAccessException => new BackupTargetException(BackupError.AccessDenied, deleting
+            ? $"Maple Notes isn't allowed to delete files in {folder}."
+            : $"Maple Notes isn't allowed to write in {folder}. Give the container's user (1654) write access, e.g. uid=1654,gid=1654 in the mount options.",
+            ex),
+        DirectoryNotFoundException => new BackupTargetException(BackupError.NotConnected, MissingMessage(folder), ex),
+        IOException io when Errno(io) is NoSpaceErrno or QuotaErrno =>
+            new BackupTargetException(BackupError.NoSpace, $"The backup folder {folder} is full.", ex),
+        IOException io when Errno(io) == ReadOnlyErrno => new BackupTargetException(BackupError.NotConnected,
+            $"Backup folder not connected: {folder} is read-only, so no writable share is mounted there.", ex),
+        _ => null,
+    };
+
     /// <summary>Releases resources held by a subclass.</summary>
     /// <param name="disposing">True when called from <see cref="Dispose()"/>.</param>
     protected virtual void Dispose(bool disposing)
     {
     }
 
+    private static int Errno(IOException ex) => ex.HResult & 0xFFFF;
+
+    private T Guard<T>(Func<T> action, bool deleting = false)
+    {
+        try
+        {
+            return action();
+        }
+        catch (Exception ex) when (Translate(ex, deleting) is { } translated)
+        {
+            throw translated;
+        }
+    }
+
+    private void Guard(Action action, bool deleting = false) => Guard(() =>
+    {
+        action();
+        return 0;
+    }, deleting);
+
     private string PathOf(string name) =>
         name.Length > 0 && name.IndexOfAny(['/', '\\']) < 0 && name is not ("." or "..")
             ? Path.Combine(folder, name)
             : throw new ArgumentException("A file name without a folder is expected.", nameof(name));
+
+    /// <summary>Translates errors while writing: a full share shows up on a write or when the file is closed.</summary>
+    /// <param name="inner">The file.</param>
+    /// <param name="owner">The target, which translates errors.</param>
+    private sealed class GuardedStream(FileStream inner, FolderBackupTarget owner) : Stream
+    {
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => inner.Length;
+
+        public override long Position
+        {
+            get => inner.Position;
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() => Run(inner.Flush);
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => Run(() => inner.Write(buffer, offset, count));
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            try
+            {
+                inner.Write(buffer);
+            }
+            catch (Exception ex) when (owner.Translate(ex) is { } translated)
+            {
+                throw translated;
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                Run(inner.Dispose);
+            }
+
+            base.Dispose(disposing);
+        }
+
+        private void Run(Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex) when (owner.Translate(ex) is { } translated)
+            {
+                throw translated;
+            }
+        }
+    }
 }

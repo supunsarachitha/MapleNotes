@@ -1,30 +1,24 @@
 namespace MapleNotes.Server.Features.Backup;
 
-/// <summary>Backup settings as an administrator types them (save and test).</summary>
-/// <param name="Address">Share address: <c>\\server\share</c>, <c>//server/share</c> or <c>smb://server/share</c>, optionally with a folder.</param>
-/// <param name="Folder">Folder in the share, created if missing; added to any folder in the address.</param>
-/// <param name="Username">Account on the server.</param>
-/// <param name="Password">The account's password. Null or empty keeps the saved one, which is allowed only while the
-/// server, share and username stay the same.</param>
-/// <param name="Domain">Domain or workgroup; empty for none.</param>
-/// <param name="TimeOfDay">Daily start, <c>HH:mm</c> (ignored by the test).</param>
-/// <param name="TimeZone">IANA time zone of the daily start (ignored by the test).</param>
-public sealed record BackupSettingsRequest(
-    string? Address, string? Folder, string? Username, string? Password, string? Domain, string? TimeOfDay, string? TimeZone);
+/// <summary>Backup settings as an administrator sets them. The folder itself comes from <c>MAPLE_BACKUP_DIR</c>.</summary>
+/// <param name="TimeOfDay">Daily start, <c>HH:mm</c>.</param>
+/// <param name="TimeZone">IANA time zone of the daily start.</param>
+/// <param name="VerifyAfterUpload">Read each archive back and check it (default on).</param>
+public sealed record BackupSettingsRequest(string? TimeOfDay, string? TimeZone, bool? VerifyAfterUpload = null);
 
-/// <summary>The saved settings, without the password.</summary>
-/// <param name="Address">Server and share, as <c>\\server\share</c>.</param>
-/// <param name="Folder">Folder in the share, with <c>/</c> between levels.</param>
-/// <param name="Username">Account on the server.</param>
-/// <param name="Domain">Domain or workgroup.</param>
-/// <param name="HasPassword">A password is saved; it is never sent back.</param>
+/// <summary>The saved settings.</summary>
 /// <param name="TimeOfDay">Daily start, <c>HH:mm</c>.</param>
 /// <param name="TimeZone">IANA zone of the daily start.</param>
 /// <param name="VerifyAfterUpload">Each archive is read back and checked.</param>
-/// <param name="Location">Where the files go, e.g. <c>\\192.168.1.20\backups\maple-notes</c>.</param>
-public sealed record BackupSettingsView(
-    string Address, string Folder, string Username, string Domain, bool HasPassword, string TimeOfDay, string TimeZone, bool VerifyAfterUpload,
-    string Location);
+public sealed record BackupSettingsView(string TimeOfDay, string TimeZone, bool VerifyAfterUpload);
+
+/// <summary>The backup folder as the server sees it now.</summary>
+/// <param name="Path">The folder in the container (<c>MAPLE_BACKUP_DIR</c>).</param>
+/// <param name="Connected">The folder is there and is not read-only (writing is proven by Check folder and each run).</param>
+/// <param name="Error">Why it is not connected.</param>
+/// <param name="Message">What is wrong, in a sentence.</param>
+/// <param name="FreeBytes">Free space there, when known.</param>
+public sealed record BackupFolderView(string Path, bool Connected, BackupError? Error, string? Message, long? FreeBytes);
 
 /// <summary>A run in the history.</summary>
 /// <param name="Id">Run ID.</param>
@@ -53,30 +47,29 @@ public sealed record BackupRunView(
 public sealed record BackupProblem(int ConsecutiveFailures, DateTime? LastSuccessAtUtc, BackupError? Error, string? Message);
 
 /// <summary>Everything the Backup card shows.</summary>
-/// <param name="Settings">The saved settings, or null when no backup is set up.</param>
+/// <param name="Folder">The backup folder, or null when <c>MAPLE_BACKUP_DIR</c> is not set (the feature is not set up).</param>
+/// <param name="Settings">The saved schedule, or null when daily backups are off.</param>
 /// <param name="Running">The run going now, or null.</param>
 /// <param name="NextRunAtUtc">When the next scheduled run starts.</param>
 /// <param name="LastSuccess">The latest good run.</param>
 /// <param name="Runs">The last runs, newest first.</param>
-/// <param name="Copies">Archives on the share that this server wrote and keeps.</param>
+/// <param name="Copies">Archives in the folder that this server wrote and keeps.</param>
 /// <param name="CopiesBytes">Their size together.</param>
-/// <param name="FreeBytes">Free space on the share at the last run or test, when known.</param>
 /// <param name="Problem">Set when backups are failing (two failures in a row, or no good backup for 36 hours).</param>
 /// <param name="ServerBytes">What one archive will hold now (database, files, key ring), for the space estimate.</param>
 /// <param name="KeepDaily">Days kept.</param>
 /// <param name="KeepWeekly">Weeks kept.</param>
 /// <param name="KeepMonthly">Months kept.</param>
 public sealed record BackupStatusResponse(
-    BackupSettingsView? Settings, BackupProgress? Running, DateTime? NextRunAtUtc, BackupRunView? LastSuccess, IReadOnlyList<BackupRunView> Runs,
-    int Copies, long CopiesBytes, long? FreeBytes, BackupProblem? Problem, long ServerBytes,
+    BackupFolderView? Folder, BackupSettingsView? Settings, BackupProgress? Running, DateTime? NextRunAtUtc, BackupRunView? LastSuccess,
+    IReadOnlyList<BackupRunView> Runs, int Copies, long CopiesBytes, BackupProblem? Problem, long ServerBytes,
     int KeepDaily = GfsRetention.Daily, int KeepWeekly = GfsRetention.Weekly, int KeepMonthly = GfsRetention.Monthly);
 
-/// <summary>The result of Test connection.</summary>
-/// <param name="Ok">Connected, created the folder, and wrote a test file.</param>
+/// <summary>The result of Check folder.</summary>
+/// <param name="Ok">Wrote, read back and deleted a small test file.</param>
 /// <param name="Error">Why not.</param>
 /// <param name="Message">What happened, in a sentence.</param>
-/// <param name="Location">Where it tried.</param>
-/// <param name="Protection">The SMB dialect and protection, e.g. "SMB 3.1.1 · signed".</param>
-/// <param name="FreeBytes">Free space on the share.</param>
-/// <param name="Warning">Worked, with a catch (e.g. the account cannot delete).</param>
-public sealed record BackupTestResponse(bool Ok, BackupError? Error, string Message, string Location, string? Protection, long? FreeBytes, string? Warning);
+/// <param name="Location">The folder checked, or null when none is set.</param>
+/// <param name="FreeBytes">Free space there.</param>
+/// <param name="Warning">Worked, with a catch (e.g. the test file could not be deleted).</param>
+public sealed record BackupCheckResponse(bool Ok, BackupError? Error, string Message, string? Location, long? FreeBytes, string? Warning);

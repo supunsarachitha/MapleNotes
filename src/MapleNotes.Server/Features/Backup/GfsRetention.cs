@@ -23,7 +23,7 @@ public enum BackupSlot
 }
 
 /// <summary>
-/// Grandfather-father-son retention: which of this feature's archives to keep on the share. It works like restic's
+/// Grandfather-father-son retention: which of this feature's archives to keep in the backup folder. It works like restic's
 /// <c>--keep-daily 7 --keep-weekly 4 --keep-monthly 12</c>: for each kind of period, the newest archive of each of the
 /// last N periods that have one is kept, so a week of failed runs never deletes older copies early. At most about 23
 /// archives remain (7 + 4 + 12, fewer when they overlap). Days, weeks and months are judged in the schedule's zone.
