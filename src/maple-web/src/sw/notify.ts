@@ -11,6 +11,15 @@ export interface PushPayload {
 /** The tag of the message about a sign-in from a new device (Features/Auth/SignInDevices.cs); it opens the device list. */
 export const NEW_SIGN_IN_TAG = "new-sign-in";
 
+/** The tag of the messages about failing backups (Features/Backup/BackupScheduler.cs); they open the backup card. */
+export const BACKUP_TAG = "backup";
+
+/** Where a tap on a tagged message leads. */
+const TAG_URLS: Record<string, string> = {
+  [NEW_SIGN_IN_TAG]: "/settings/security",
+  [BACKUP_TAG]: "/settings/admin#setting-backup-to-a-folder",
+};
+
 /** Reads a push message; anything unreadable still shows, so the browser never counts a silent push. */
 export function readPayload(text: string | null | undefined): PushPayload {
   try {
@@ -31,7 +40,7 @@ export function notificationFor(payload: PushPayload): { title: string; options:
       tag: payload.tag ?? undefined,
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
-      data: { url: payload.tag === NEW_SIGN_IN_TAG ? "/settings/security" : openUrl(payload.noteId) },
+      data: { url: (payload.tag && TAG_URLS[payload.tag]) || openUrl(payload.noteId) },
     },
   };
 }

@@ -122,6 +122,12 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "admin", group: "Administration", label: "Require a second factor", keywords: ["2fa", "two-factor", "passkey", "enforce", "policy", "mfa"] },
   { section: "admin", group: "Administration", label: "Name and icon", keywords: ["app name", "branding", "logo", "icon"] },
   { section: "admin", group: "Administration", label: "Accounts", keywords: ["users", "members", "administrators", "reset password", "delete user"] },
+  {
+    section: "admin",
+    label: "Backup to a folder",
+    keywords: ["backup", "back up now", "nas", "smb", "cifs", "share", "network drive", "synology", "schedule", "nightly", "restore", "check folder"],
+  },
+  { section: "admin", group: "Backup to a folder", label: "Back up now", keywords: ["backup now", "run backup"] },
   { section: "admin", label: "Audit log", keywords: ["log", "history", "events", "sign-ins"] },
 
   // About

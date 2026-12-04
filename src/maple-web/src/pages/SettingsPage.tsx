@@ -31,6 +31,7 @@ import {
 } from "../components/AccountSections";
 import { AdminSection } from "../components/AdminSettings";
 import { AuditLogSection } from "../components/AuditLogSection";
+import { BackupSection } from "../components/BackupSection";
 import { EncryptionSection } from "../components/EncryptionSection";
 import { ExportSection } from "../components/ExportSection";
 import { LabelSettings } from "../components/LabelSettings";
@@ -97,7 +98,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: "labels", title: "Labels", summary: "Coloured labels for your notes.", icon: Tag },
   { id: "data", title: "Backup & data", summary: "Export, restore, the trash and starting over.", icon: DatabaseBackup },
   { id: "security", title: "Privacy & security", summary: "Your password, two-factor sign-in, encryption, recovery key and sessions.", icon: ShieldCheck },
-  { id: "admin", title: "Administration", summary: "Accounts, sign-ups, storage, this server's name and the audit log.", icon: Server, adminOnly: true },
+  { id: "admin", title: "Administration", summary: "Accounts, sign-ups, storage, backups, this server's name and the audit log.", icon: Server, adminOnly: true },
   { id: "about", title: "About", summary: "Which version this is, and checking that your browser got the genuine app.", icon: Info },
 ];
 
@@ -148,6 +149,7 @@ function SectionContent({ id, user }: { id: string; user: User }) {
       return (
         <>
           <AdminSection currentUserId={user.id} />
+          <BackupSection accountTimeZone={user.preferences.timeZone} />
           <AuditLogSection />
         </>
       );

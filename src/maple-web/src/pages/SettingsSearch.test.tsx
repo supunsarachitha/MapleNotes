@@ -42,6 +42,21 @@ function renderSettings(account: User = member, path = "/settings") {
   vi.spyOn(api.admin, "users").mockResolvedValue([]);
   vi.spyOn(api.admin, "storage").mockResolvedValue({ databaseBytes: 1, filesBytes: 1, backupsBytes: 0, freeBytes: null, totalBytes: 2 });
   vi.spyOn(api.admin, "audit").mockResolvedValue({ items: [], nextCursor: null });
+  vi.spyOn(api.admin.backup, "status").mockResolvedValue({
+    folder: { path: "/app/backup-target", connected: true, error: null, message: null, freeBytes: null },
+    settings: { timeOfDay: "03:00", timeZone: "UTC", verifyAfterUpload: true },
+    running: null,
+    nextRunAtUtc: null,
+    lastSuccess: null,
+    runs: [],
+    copies: 0,
+    copiesBytes: 0,
+    problem: null,
+    serverBytes: 0,
+    keepDaily: 7,
+    keepWeekly: 4,
+    keepMonthly: 12,
+  });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData<AuthStatus>(queryKeys.status, { setupRequired: false, registrationOpen: false, linkPreviewsAvailable: true, user: account });
   render(

@@ -514,4 +514,25 @@ deleted). Entries written before version 1.22 were not sealed and are counted se
 problem, keep a copy of the data folder before anything else changes. Whoever runs the server can also have every
 entry copied to the server's output as it happens.`,
   },
+  {
+    id: "server-backups",
+    title: "Backing up the whole server",
+    body: `Administrators can have a copy of the whole server made every night: every account's notes and files, the
+settings and the audit log. **Backup to a folder**, under [Settings → Administration](/settings/admin), writes it to a
+folder that whoever runs the server has mounted into the container and named with \`MAPLE_BACKUP_DIR\`, usually a
+shared folder on a NAS or another computer. Until that is done the card says **Not set up**; the share's address and
+password stay in the Docker or Portainer settings, never in Maple Notes.
+
+The card shows the folder and whether it is **Connected**, with the space left. **Check folder** writes a small test
+file there, reads it back and deletes it, and says in plain words what went wrong if it could not. **Turn on daily
+backups** picks the time, at first 03:00 in your own time zone (UTC when yours is Automatic). Each copy is one file
+with a list of checksums; it is read back and checked after writing unless you turn that off. Maple Notes keeps 7
+daily, 4 weekly and 12 monthly copies and only ever deletes copies it wrote itself; if it may not delete, it says so
+and keeps them. **Back up now** makes a copy at once, and **Stop** ends a running one without leaving a partial file.
+
+If backups fail twice in a row, or none has worked for 36 hours, administrators see a red banner on every page and get
+a notification on devices where notifications are on, at most once a day, and one more when backups work again. The
+master key is never in a copy: keep it in your password manager, since a copy cannot be opened without it. Restoring is
+done by hand, as the docs on backups describe.`,
+  },
 ];
