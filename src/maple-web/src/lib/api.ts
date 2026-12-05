@@ -223,7 +223,10 @@ export async function request<T>(
     throw error;
   }
 
-  return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+  // Some answers carry no body (204 No Content, 202 Accepted when a backup starts): nothing to read then.
+  if (response.status === 204) return undefined as T;
+  const text = await response.text();
+  return (text === "" ? undefined : JSON.parse(text)) as T;
 }
 
 /**
