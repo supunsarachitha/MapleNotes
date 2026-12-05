@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.32.2] - 2026-12-05
+
+### Changed
+
+- Routine maintenance: web app dependencies moved to their latest patch and minor releases (Vite 8.4, Vitest 5.1.2,
+  jsdom 31.0.1, TanStack Query 5.108, Radix dialog and dropdown menu, lucide-react 1.87, and others), xunit.v3 4.0.4 for
+  the server tests, and the Docker base images refreshed to their current digests.
+
 ## [1.32.1] - 2026-12-04
 
 ### Fixed
@@ -1113,7 +1121,8 @@ First release.
 - **Uploaded files** are served inline only for passive media types, and always with `nosniff` and a sandboxing
   Content-Security-Policy.
 
-[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.32.1...HEAD
+[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.32.2...HEAD
+[1.32.2]: https://github.com/supunsarachitha/MapleNotes/compare/v1.32.1...v1.32.2
 [1.32.1]: https://github.com/supunsarachitha/MapleNotes/compare/v1.32.0...v1.32.1
 [1.32.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.31.3...v1.32.0
 [1.31.3]: https://github.com/supunsarachitha/MapleNotes/compare/v1.31.2...v1.31.3
