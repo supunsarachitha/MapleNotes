@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Back up now** no longer says "Could not start the backup." when the backup has started: the app treated the
+  server's empty "started" answer as an error, while the backup ran and its files reached the folder.
+
 ## [1.32.0] - 2026-12-03
 
 ### Added

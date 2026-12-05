@@ -30,6 +30,15 @@ describe("api client", () => {
     expect(writeInit.headers).toHaveProperty("X-XSRF-TOKEN", "token-1");
   });
 
+  it("treats a successful answer with an empty body as no data (202 from Back up now)", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 202 }));
+    fetchMock.mockResolvedValueOnce(new Response("", { status: 200 }));
+
+    await expect(api.admin.backup.run()).resolves.toBeUndefined();
+    await expect(request("POST", "/api/v1/somewhere")).resolves.toBeUndefined();
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/v1/admin/backup/run");
+  });
+
   it("builds list queries without empty parameters", async () => {
     fetchMock.mockResolvedValueOnce(json({ items: [], nextCursor: null }));
 
