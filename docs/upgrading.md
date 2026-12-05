@@ -22,6 +22,11 @@ Database migrations run automatically at startup, after an automatic backup.
 
 ## Notes for each version
 
+### From 1.32.0 to 1.32.1
+
+Nothing to do: there are no migrations, new settings or API changes. **Back up now** no longer shows "Could not start
+the backup." when the backup has started.
+
 ### From 1.31 to 1.32
 
 Nothing to do: there are no migrations, and the backup state is kept in the existing instance settings. The nightly
