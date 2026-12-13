@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "./api";
+import { copyFirst } from "./copyFirst";
 import { calendarDay, formatDate, localDateKey } from "./dates";
 import { usePreferences } from "./preferences";
+import { noteQueryFn } from "./queries";
 import { joinTitle, splitTitle } from "./titles";
 import type { Note, NoteMood } from "./types";
 
@@ -26,7 +28,12 @@ export function useTodaysNote() {
   const date = localDateKey(today);
   const query = useQuery({
     queryKey: ["notes", "daily", date],
-    queryFn: () => api.dailyNote(date),
+    queryFn: (context) =>
+      copyFirst(
+        context,
+        () => api.dailyNote(date),
+        () => api.fromCopy.dailyNote(date),
+      ),
     enabled: dailyNotes,
   });
   return { enabled: dailyNotes, date, title: formatDate(today, dateFormat), query };
@@ -43,7 +50,7 @@ export function useDailyTemplate() {
   const { dailyNotes, dailyNoteTemplate: id } = usePreferences();
   const enabled = dailyNotes && id !== "";
   // Under "notes", so editing the template refreshes it like any other note.
-  const query = useQuery({ queryKey: ["notes", "template", id], queryFn: () => api.note(id), enabled, retry: false });
+  const query = useQuery({ queryKey: ["notes", "template", id], queryFn: noteQueryFn(id), enabled, retry: false });
   const note = enabled && query.data && !query.data.trashedAtUtc ? query.data : null;
   return { id, note, text: note ? templateText(note.content) : "", pending: enabled && query.isPending, failed: enabled && query.isError };
 }

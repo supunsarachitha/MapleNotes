@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { CheckSquare, Flame, Repeat, Search, Zap, CalendarRange, Feather } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
-import { api } from "../lib/api";
 import { calendarDay, currentTimeZone, localDateKey } from "../lib/dates";
 import { useEnabledKinds } from "../lib/kinds";
 import { usePreferences } from "../lib/preferences";
-import { queryKeys } from "../lib/queries";
+import { calendarQueryFn, queryKeys } from "../lib/queries";
 import { Link } from "../lib/router";
 
 const STATS_DAYS = 60;
@@ -100,7 +99,7 @@ export function HomeHeader({ now: instant = new Date() }: { now?: Date }) {
   const timeZone = currentTimeZone();
   const days = useQuery({
     queryKey: [...queryKeys.notes, "stats", localDateKey(now), kinds.join(",")],
-    queryFn: () => api.calendar(localDateKey(from), localDateKey(now), timeZone, kinds),
+    queryFn: calendarQueryFn(localDateKey(from), localDateKey(now), timeZone, kinds),
     staleTime: 60_000,
   });
   const stats = days.data ? writingStats(new Map(days.data.map((d) => [d.date, d.count])), now) : null;
