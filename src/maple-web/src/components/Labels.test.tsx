@@ -108,7 +108,7 @@ describe("Labels on notes", () => {
 
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
-    await waitFor(() => expect(patch).toHaveBeenCalledWith(note.id, { labelIds: ["l-urgent", "l-new"] }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith(note.id, { labelIds: ["l-urgent", "l-new"] }, undefined));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 

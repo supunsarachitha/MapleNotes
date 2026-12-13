@@ -145,7 +145,7 @@ describe("AppShell", () => {
     vi.spyOn(api, "listNotes").mockRejectedValue(new Error("offline")); // nothing is sent while offline
     renderShell({}, undefined, true);
 
-    expect(await screen.findByText(/new notes and edits are kept here.*1 note has changes waiting/i)).toBeInTheDocument();
+    expect(await screen.findByText(/new notes, edits, pinning, archiving and the trash are kept here.*1 note has changes waiting/i)).toBeInTheDocument();
     setOutboxOwner(null);
   });
 

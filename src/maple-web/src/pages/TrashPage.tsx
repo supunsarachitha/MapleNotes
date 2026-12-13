@@ -87,7 +87,7 @@ function TrashCard({ note }: { note: Note }) {
           busy={patch.isPending}
           onClick={() =>
             patch.mutate(
-              { id: note.id, isTrashed: false },
+              { id: note.id, seen: note, isTrashed: false },
               {
                 onSuccess: () => toast.info(note.isArchived ? "Restored to the archive." : "Restored."),
                 onError: () => toast.error("Could not restore it. Please try again."),
