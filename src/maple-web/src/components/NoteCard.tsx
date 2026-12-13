@@ -92,7 +92,7 @@ export function NoteCard({ note, showKind = true }: { note: Note; showKind?: boo
   const printing = usePrintNote(note, title, body);
 
   function change(changes: { isPinned?: boolean; isArchived?: boolean; kind?: Note["kind"] }, message: string) {
-    patch.mutate({ id: note.id, ...changes }, {
+    patch.mutate({ id: note.id, seen: note, ...changes }, {
       onSuccess: () => toast.info(message),
       onError: () => toast.error("That didn't work. Please try again."),
     });

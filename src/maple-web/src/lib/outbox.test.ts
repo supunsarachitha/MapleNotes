@@ -8,8 +8,8 @@ import v from "../crypto/test-vectors.json";
 import { api, outboxSender, refreshAntiforgeryToken, WRITE_GIVE_UP_MS, WRITE_WAIT_MS } from "./api";
 import { noteApiResponse } from "./offline";
 import { COPY_WAIT_MS, markUnreachable, resetReach } from "./offlineReads";
-import { setContentSession } from "./noteCrypto";
-import { forgetPendingChanges, keepEdit, pendingChanges, sendPendingChanges, setOutboxOwner, type Sender } from "./outbox";
+import { decodeNote, setContentSession } from "./noteCrypto";
+import { forgetPendingChanges, keepEdit, keepSwitch, pendingChanges, sendPendingChanges, setOutboxOwner, type Sender } from "./outbox";
 import type { Note, NoteWire } from "./types";
 
 // Writing offline: what is kept on the device when the server cannot be reached, how it shows in the lists, and how it
@@ -264,6 +264,220 @@ describe("writing offline", () => {
   });
 });
 
+describe("pinning, archiving and the trash offline (#230)", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  const ids = ["0192f3a2-0000-7abc-8def-000000000101", "0192f3a2-0000-7abc-8def-000000000102", "0192f3a2-0000-7abc-8def-000000000103"];
+  const patched = (call: unknown[]) => [(call[1] as RequestInit).method, call[0], body(call)];
+
+  beforeEach(async () => {
+    setContentSession({ userId, mode: "AtRest", keys: null });
+    setOutboxOwner({ userId, keepsNotes: true });
+    await forgetPendingChanges();
+    resetReach();
+    noteApiResponse(new Response(null, { status: 200 }));
+    fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockResolvedValueOnce(json({ token: "token-1", headerName: "X-XSRF-TOKEN" }));
+    await refreshAntiforgeryToken();
+    fetchMock.mockReset();
+  });
+
+  const note = (id: string, content: string, changes: Partial<NoteWire> = {}) => decodeNote({ ...wire(id, content), ...changes });
+  const page = (...items: NoteWire[]) => json({ items, nextCursor: null });
+
+  it("keeps a pin that cannot reach the server, moves the note to the top at once, and sends it once", async () => {
+    const seen = await note(ids[0]!, "Shopping list");
+    fetchMock.mockImplementationOnce(offline);
+    const pinned = await api.patchNote(seen.id, { isPinned: true }, seen);
+    expect(pinned).toMatchObject({ id: seen.id, isPinned: true, pending: true, content: "Shopping list" });
+
+    // It leaves the timeline and joins the pinned notes, marked as not saved yet.
+    fetchMock.mockResolvedValueOnce(page(wire(ids[1]!, "Other"), wire(seen.id, "Shopping list")));
+    expect((await api.listNotes({ state: "feed" })).items.map((item) => item.id)).toEqual([ids[1]]);
+    fetchMock.mockResolvedValueOnce(page());
+    expect((await api.listNotes({ state: "pinned" })).items).toMatchObject([{ id: seen.id, isPinned: true, pending: true }]);
+
+    fetchMock.mockResolvedValueOnce(json({ ...wire(seen.id, "Shopping list"), isPinned: true }));
+    expect(await sendPendingChanges(outboxSender)).toMatchObject({ sent: 1, failed: [], stopped: false });
+    expect(patched(fetchMock.mock.calls[3]!)).toEqual(["PATCH", `/api/v1/notes/${seen.id}`, { isPinned: true }]);
+    expect(await pendingChanges()).toEqual([]);
+    expect(await sendPendingChanges(outboxSender)).toMatchObject({ sent: 0 });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("keeps a change when a proxy answers for the server (530), but not when the server refuses it", async () => {
+    const seen = await note(ids[0]!, "Behind the tunnel");
+    fetchMock.mockResolvedValueOnce(new Response("<html>Error 1033</html>", { status: 530 }));
+    expect(await api.patchNote(seen.id, { isArchived: true }, seen)).toMatchObject({ isArchived: true, pending: true });
+    resetReach();
+    fetchMock.mockResolvedValueOnce(json({ title: "Not found" }, 404));
+    const other = await note(ids[1]!, "Gone");
+    await expect(api.patchNote(other.id, { isTrashed: true }, other)).rejects.toMatchObject({ status: 404 });
+    expect((await pendingChanges()).map((entry) => entry.noteId)).toEqual([seen.id]);
+  });
+
+  it("archives and trashes notes while known to be offline, without a request, and sends them in the order made", async () => {
+    const [a, b] = [await note(ids[0]!, "Old idea"), await note(ids[1]!, "Draft")];
+    markUnreachable();
+    await api.patchNote(a.id, { isArchived: true }, a);
+    const trashed = await api.patchNote(b.id, { isTrashed: true }, b);
+    expect(trashed.trashedAtUtc).not.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Home no longer shows either of them; the archive and the trash do (when they can be read).
+    resetReach();
+    fetchMock.mockResolvedValueOnce(page(wire(a.id, "Old idea"), wire(b.id, "Draft"), wire(ids[2]!, "Stays")));
+    expect((await api.listNotes({ state: "feed" })).items.map((item) => item.id)).toEqual([ids[2]]);
+    fetchMock.mockResolvedValueOnce(page());
+    expect((await api.listNotes({ state: "archived" })).items).toMatchObject([{ id: a.id, isArchived: true, pending: true }]);
+    fetchMock.mockResolvedValueOnce(page());
+    expect((await api.listNotes({ state: "trash", kinds: ["Note", "Todo"] })).items).toMatchObject([{ id: b.id, pending: true }]);
+
+    fetchMock.mockResolvedValueOnce(json({ ...wire(a.id, "Old idea"), isArchived: true })).mockResolvedValueOnce(json(wire(b.id, "Draft")));
+    expect(await sendPendingChanges(outboxSender)).toMatchObject({ sent: 2, failed: [] });
+    expect(fetchMock.mock.calls.slice(3).map(patched)).toEqual([
+      ["PATCH", `/api/v1/notes/${a.id}`, { isArchived: true }],
+      ["PATCH", `/api/v1/notes/${b.id}`, { isTrashed: true }],
+    ]);
+    expect(await pendingChanges()).toEqual([]);
+  });
+
+  it("lets the most recent change win and sends nothing for a change undone offline", async () => {
+    const seen = await note(ids[0]!, "Toggle me");
+    markUnreachable();
+    const once = await api.patchNote(seen.id, { isPinned: true }, seen);
+    const twice = await api.patchNote(seen.id, { isPinned: false }, once);
+    expect(twice).toMatchObject({ isPinned: false, pending: undefined }); // back to what the server has
+    expect(await pendingChanges()).toEqual([]);
+
+    const trashed = await api.patchNote(seen.id, { isTrashed: true }, seen);
+    const pinned = await api.patchNote(seen.id, { isPinned: true }, { ...seen, pending: true });
+    const restored = await api.patchNote(seen.id, { isTrashed: false }, trashed); // Undo
+    expect(restored.trashedAtUtc).toBeNull();
+    expect(pinned.isPinned).toBe(true);
+    expect((await pendingChanges())[0]).toMatchObject({ switches: { isPinned: true } });
+    expect((await pendingChanges())[0]!.switches).not.toHaveProperty("isTrashed");
+
+    fetchMock.mockResolvedValueOnce(json({ ...wire(seen.id, "Toggle me"), isPinned: true }));
+    await sendPendingChanges(outboxSender);
+    expect(fetchMock.mock.calls.map(patched)).toEqual([["PATCH", `/api/v1/notes/${seen.id}`, { isPinned: true }]]);
+  });
+
+  it("sends a waiting text change first and the switch after it, losing neither", async () => {
+    const seen = await note(ids[0]!, "Before");
+    markUnreachable();
+    const edited = await api.updateNote(seen.id, "After", [], seen);
+    const archived = await api.patchNote(seen.id, { isArchived: true }, edited);
+    expect(archived).toMatchObject({ content: "After", isArchived: true, pending: true });
+    const other = await note(ids[1]!, "Pinned later");
+    await api.patchNote(other.id, { isPinned: true }, other);
+    // A text change of a note whose switch waits goes into the same entry, so it is not sent ahead of it.
+    const [first] = await pendingChanges();
+    expect(first).toMatchObject({ type: "update", content: "After", switches: { isArchived: true } });
+
+    fetchMock
+      .mockResolvedValueOnce(json(wire(seen.id, "After", "2026-10-02T10:00:00Z")))
+      .mockResolvedValueOnce(json({ ...wire(seen.id, "After", "2026-10-02T10:00:00Z"), isArchived: true }))
+      .mockResolvedValueOnce(json({ ...wire(other.id, "Pinned later"), isPinned: true }));
+    expect(await sendPendingChanges(outboxSender)).toMatchObject({ sent: 3, copies: 0, failed: [] });
+    const calls = fetchMock.mock.calls as [string, RequestInit][];
+    expect(calls.map(([url, init]) => `${init.method} ${url}`)).toEqual([
+      `PUT /api/v1/notes/${seen.id}`,
+      `PATCH /api/v1/notes/${seen.id}`,
+      `PATCH /api/v1/notes/${other.id}`,
+    ]);
+    expect(body(calls[0]!)).toMatchObject({ content: "After", expectedUpdatedAtUtc: "2026-10-01T09:00:00.1234567Z" });
+    expect(body(calls[1]!)).toEqual({ isArchived: true });
+    expect(await pendingChanges()).toEqual([]);
+  });
+
+  it("keeps the text of a note edited after a switch, and sends the edit against the version it was made to", async () => {
+    const seen = await note(ids[0]!, "Before");
+    markUnreachable();
+    const pinned = await api.patchNote(seen.id, { isPinned: true }, seen);
+    expect(pinned.updatedAtUtc).toBe(seen.updatedAtUtc); // a switch alone does not count as an edit
+    await api.updateNote(seen.id, "After", [], pinned);
+    expect((await pendingChanges())[0]).toMatchObject({ type: "update", baseUpdatedAtUtc: seen.updatedAtUtc, switches: { isPinned: true } });
+
+    fetchMock.mockResolvedValueOnce(json(wire(seen.id, "After", "2026-10-02T10:00:00Z"))).mockResolvedValueOnce(json(wire(seen.id, "After")));
+    await sendPendingChanges(outboxSender);
+    expect((fetchMock.mock.calls as [string, RequestInit][]).map(([, init]) => init.method)).toEqual(["PUT", "PATCH"]);
+  });
+
+  it("creates a note written offline before it is moved to the trash", async () => {
+    fetchMock.mockImplementationOnce(offline);
+    const created = await api.createNote("Scratch", []);
+    const trashed = await api.patchNote(created.id, { isTrashed: true }, created);
+    expect(trashed).toMatchObject({ pending: true });
+    expect(trashed.trashedAtUtc).not.toBeNull();
+    fetchMock.mockResolvedValueOnce(page());
+    expect((await api.listNotes({ state: "feed" })).items).toEqual([]); // not shown on Home any more
+
+    fetchMock
+      .mockImplementationOnce(async () => json({ imported: true, note: wire(created.id, "Scratch") }, 201))
+      .mockResolvedValueOnce(json(wire(created.id, "Scratch")));
+    expect(await sendPendingChanges(outboxSender)).toMatchObject({ sent: 2, failed: [] });
+    const calls = (fetchMock.mock.calls as [string, RequestInit][]).slice(2);
+    expect(calls.map(([url, init]) => `${init.method} ${url}`)).toEqual(["POST /api/v1/notes/import", `PATCH /api/v1/notes/${created.id}`]);
+    expect(await pendingChanges()).toEqual([]);
+  });
+
+  it("sends a switch made while the note's text was on its way in the same round", async () => {
+    const seen = await note(ids[0]!, "Before");
+    await keepEdit(seen, "After", []);
+    const sender: Sender = {
+      ...outboxSender,
+      async update() {
+        await keepSwitch(seen, { isArchived: true }); // archived while the text was being sent
+        return { ...seen, content: "After", updatedAtUtc: "2026-10-02T10:00:00Z" };
+      },
+      patch: vi.fn(async () => undefined),
+    };
+    expect(await sendPendingChanges(sender)).toMatchObject({ sent: 2 });
+    expect(sender.patch).toHaveBeenCalledWith(seen.id, { isArchived: true });
+    expect(await pendingChanges()).toEqual([]);
+  });
+
+  it("keeps a switch while the server still cannot be reached, and gives it up when the note is gone", async () => {
+    const [a, b, c] = [await note(ids[0]!, "A"), await note(ids[1]!, "B"), await note(ids[2]!, "C")];
+    markUnreachable();
+    await api.patchNote(a.id, { isPinned: true }, a);
+    await api.patchNote(b.id, { isArchived: true }, b);
+    await api.patchNote(c.id, { isTrashed: true }, c);
+
+    fetchMock.mockResolvedValueOnce(new Response("<html>Error 1033</html>", { status: 530 }));
+    expect(await sendPendingChanges(outboxSender)).toMatchObject({ sent: 0, stopped: true });
+    expect((await pendingChanges()).length).toBe(3);
+
+    fetchMock
+      .mockResolvedValueOnce(json({ title: "Not found" }, 404)) // deleted on another device: nothing to pin
+      .mockResolvedValueOnce(json({ title: "Invalid", status: 400 }, 400))
+      .mockResolvedValueOnce(json(wire(c.id, "C")));
+    const result = await sendPendingChanges(outboxSender);
+    expect(result).toMatchObject({ sent: 1, stopped: false });
+    expect(result.failed).toEqual(["Invalid"]);
+    expect(await pendingChanges()).toEqual([]);
+  });
+
+  it("does not keep a change of kind or labels, which still needs the server", async () => {
+    const seen = await note(ids[0]!, "Quick one");
+    markUnreachable();
+    fetchMock.mockImplementation(offline);
+    await expect(api.patchNote(seen.id, { kind: "Quick" }, seen)).rejects.toMatchObject({ status: 0 });
+    await expect(api.patchNote(seen.id, { labelIds: [] }, seen)).rejects.toMatchObject({ status: 0 });
+    await expect(api.patchNote(seen.id, { isPinned: true, kind: "Quick" }, seen)).rejects.toMatchObject({ status: 0 });
+    expect(await pendingChanges()).toEqual([]);
+  });
+
+  it("does not keep a switch for a session that keeps no notes on this device", async () => {
+    setOutboxOwner({ userId, keepsNotes: false });
+    const seen = await note(ids[0]!, "Not kept");
+    fetchMock.mockImplementationOnce(offline);
+    await expect(api.patchNote(seen.id, { isTrashed: false }, seen)).rejects.toMatchObject({ status: 0 });
+    expect(await pendingChanges()).toEqual([]);
+  });
+});
+
 /** A request that never gets an answer: like a hanging network, it only ends when it is cancelled. */
 function hang(_url: string, init?: RequestInit): Promise<Response> {
   return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError"))));
@@ -443,6 +657,22 @@ describe("saving on a network that hangs or is known to be down (#208)", () => {
     expect(body(fetchMock.mock.calls[1]!)).toMatchObject({ content: "One and two", expectedUpdatedAtUtc: "2026-10-02T10:00:00Z" });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it("keeps pinning, archiving and the trash when the change gets no answer within the deadline (#230)", async () => {
+    const seen = await decodeNote(wire("0192f3a2-0000-7abc-8def-000000000013", "Pin me"));
+    fetchMock.mockImplementation(hang);
+
+    const { value: pinned, early } = await timed(() => api.patchNote(seen.id, { isPinned: true }, seen));
+
+    expect(early).toBe(false);
+    expect(pinned).toMatchObject({ isPinned: true, pending: true });
+    expect((fetchMock.mock.calls[0]![1] as RequestInit).signal?.aborted).toBe(true);
+    // Known to be unreachable now: the next change is kept at once.
+    const calls = fetchMock.mock.calls.length;
+    expect(await api.patchNote(seen.id, { isArchived: true }, pinned)).toMatchObject({ isArchived: true, pending: true });
+    expect(fetchMock.mock.calls.length).toBe(calls);
+    expect((await pendingChanges())[0]).toMatchObject({ type: "switch", switches: { isPinned: true, isArchived: true } });
+  });
 });
 
 describe("writing offline with end-to-end encryption", () => {
@@ -495,5 +725,14 @@ describe("writing offline with end-to-end encryption", () => {
     const sent = body(fetchMock.mock.calls[1]!) as { id: string; mood?: unknown; encrypted: { mood: string } };
     expect(sent.mood).toBeUndefined();
     expect(await decryptMood(keys, userId, sent.id, fromBase64(sent.encrypted.mood))).toBe("great");
+  });
+  it("keeps the text of a note pinned offline encrypted on the device (#230)", async () => {
+    const id = "0192f3a2-0000-7abc-8def-000000000014";
+    const seen = { ...(await decodeNote(wire(id, ""))), content: "Secret pinned plan" };
+    markUnreachable();
+    expect(await api.patchNote(id, { isPinned: true }, seen)).toMatchObject({ isPinned: true, pending: true });
+    expect(await rawOutbox()).not.toMatch(/Secret/);
+    fetchMock.mockResolvedValueOnce(json({ items: [], nextCursor: null }));
+    expect((await api.listNotes({ state: "pinned" })).items).toMatchObject([{ id, content: "Secret pinned plan", pending: true }]);
   });
 });

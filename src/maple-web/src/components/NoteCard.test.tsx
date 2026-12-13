@@ -128,11 +128,11 @@ describe("Deleting a note", () => {
     await user.click(screen.getByRole("button", { name: "Note actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Move to trash" }));
 
-    await waitFor(() => expect(patch).toHaveBeenCalledWith(note.id, { isTrashed: true }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith(note.id, { isTrashed: true }, expect.objectContaining({ id: note.id })));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument(); // nothing to confirm: it can be restored
     expect(await screen.findByText("Note moved to the trash.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(patch).toHaveBeenLastCalledWith(note.id, { isTrashed: false }));
+    await waitFor(() => expect(patch).toHaveBeenLastCalledWith(note.id, { isTrashed: false }, expect.objectContaining({ id: note.id })));
     expect(remove).not.toHaveBeenCalled();
   });
 

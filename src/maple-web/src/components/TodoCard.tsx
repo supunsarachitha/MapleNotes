@@ -222,7 +222,7 @@ export function TodoCard({ note, autoFocus = false }: { note: Note; autoFocus?: 
   }
 
   function change(changes: { isPinned?: boolean; isArchived?: boolean }, message: string) {
-    patch.mutate({ id: note.id, ...changes }, {
+    patch.mutate({ id: note.id, seen: note, ...changes }, {
       onSuccess: () => toast.info(message),
       onError: () => toast.error("That didn't work. Please try again."),
     });
