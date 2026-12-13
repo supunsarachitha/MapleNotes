@@ -699,7 +699,8 @@ note with no waiting text gets an entry of type `switch`, whose text is kept onl
 are sent after the entry's text, with `PATCH /api/v1/notes/{id}`, which sets absolute values and does not change the
 note's `updatedAtUtc`, so sending it twice does no harm and a waiting text edit still matches its
 `expectedUpdatedAtUtc`. The conflict rule is: **the most recent change wins**, with no copy made; a switch set back to
-its `switchBase` is dropped and nothing is sent for it. A 404 drops the switch silently, other refusals drop it with
+its `switchBase` is dropped and nothing is sent for it. Like text, a note has one entry, so a later switch of a note joins its entry and goes out
+at that entry's place in the queue; PATCH sets each note's switches as a whole, so the end state is the same. A 404 drops the switch silently, other refusals drop it with
 the server's message, and unreachable statuses, server errors, 401 and 403 leave it for the next round. The lists
 show the change at once: the mutation (`usePatchNote`) moves the note out of the loaded lists it no longer belongs
 in, including the archive and the trash, which are not read offline, and `withPendingChanges` places it in the lists
