@@ -1,9 +1,11 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryFunctionContext } from "@tanstack/react-query";
 import { api } from "./api";
+import { copyFirst, firstPageOnly } from "./copyFirst";
 import { e2ee } from "./e2ee";
 import { dayRange } from "./dates";
 import type { NoteChanges } from "./api";
-import type { AuthStatus, Note, NoteKind, NoteState } from "./types";
+import type { NoteListParams } from "./api";
+import type { AuthStatus, Note, NoteKind, NotePage, NoteState } from "./types";
 
 export const queryKeys = {
   status: ["auth", "status"] as const,
@@ -52,13 +54,31 @@ export function useSignedOut() {
 
 /**
  * One infinitely scrolling list of notes of the given kinds, optionally of one local day or with one label (cursor
- * pagination).
+ * pagination). Its first page shows the copy on this device at once, until the server's answer replaces it
+ * (lib/copyFirst.ts); the copy's cursors are the server's, so later pages continue either way.
  */
 export function useNotes(state: NoteState, tag?: string, q?: string, kinds: NoteKind[] = ["Note"], day?: string, label?: string) {
   return useInfiniteQuery({
     queryKey: queryKeys.noteList(state, tag, q, kinds, day, label),
-    queryFn: ({ pageParam }) =>
-      api.listNotes({ state, tag, q, kinds, label, cursor: pageParam, limit: PAGE_SIZE, ...(day ? dayRange(day) : {}) }),
+    queryFn: (context) => {
+      const params: NoteListParams = {
+        state,
+        tag,
+        q,
+        kinds,
+        label,
+        cursor: context.pageParam,
+        limit: PAGE_SIZE,
+        ...(day ? dayRange(day) : {}),
+      };
+      if (context.pageParam !== undefined) return api.listNotes(params);
+      return copyFirst(
+        context,
+        () => api.listNotes(params),
+        () => api.fromCopy.listNotes(params),
+        firstPageOnly<NotePage>,
+      );
+    },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
@@ -66,12 +86,52 @@ export function useNotes(state: NoteState, tag?: string, q?: string, kinds: Note
 
 /** Tags with how many active notes of these kinds use them. */
 export function useTags(kinds: NoteKind[], enabled = true) {
-  return useQuery({ queryKey: queryKeys.tagList(kinds), queryFn: () => api.listTags(kinds), staleTime: 30_000, enabled });
+  return useQuery({
+    queryKey: queryKeys.tagList(kinds),
+    queryFn: (context) =>
+      copyFirst(
+        context,
+        () => api.listTags(kinds),
+        () => api.fromCopy.listTags(kinds),
+      ),
+    staleTime: 30_000,
+    enabled,
+  });
 }
 
 /** The account's labels, sorted by name, with how many active notes of these kinds carry each. */
 export function useLabels(kinds: NoteKind[], enabled = true) {
-  return useQuery({ queryKey: queryKeys.labelList(kinds), queryFn: () => api.labels.list(kinds), staleTime: 30_000, enabled });
+  return useQuery({
+    queryKey: queryKeys.labelList(kinds),
+    queryFn: (context) =>
+      copyFirst(
+        context,
+        () => api.labels.list(kinds),
+        () => api.fromCopy.labels(kinds),
+      ),
+    staleTime: 30_000,
+    enabled,
+  });
+}
+
+/** A note by its ID (null when it no longer exists), shown from the copy on this device until the server answers. */
+export function noteQueryFn(id: string) {
+  return (context: QueryFunctionContext) =>
+    copyFirst(
+      context,
+      () => api.note(id),
+      () => api.fromCopy.note(id),
+    );
+}
+
+/** Per-day note counts from `from` to `to` (yyyy-MM-dd), shown from the copy on this device until the server answers. */
+export function calendarQueryFn(from: string, to: string, timeZone: string, kinds: NoteKind[]) {
+  return (context: QueryFunctionContext) =>
+    copyFirst(
+      context,
+      () => api.calendar(from, to, timeZone, kinds),
+      () => api.fromCopy.calendar(from, to, timeZone, kinds),
+    );
 }
 
 /**
@@ -99,38 +159,50 @@ export function useInvalidateNotes() {
   };
 }
 
+/**
+ * Every note of one kind in a state, page by page through `list`; undefined when `list` has no answer (the copy on this
+ * device, when it does not hold them).
+ */
+async function everyNote(
+  list: (params: NoteListParams) => Promise<NotePage | undefined>,
+  state: "active" | "archived",
+  kind: NoteKind,
+): Promise<Note[] | undefined> {
+  const notes: Note[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await list({ state, kinds: [kind], cursor, limit: 100 });
+    if (!page) return undefined;
+    notes.push(...page.items);
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  return notes;
+}
+
+const oldestFirst = (a: Note, b: Note) => Date.parse(a.createdAtUtc) - Date.parse(b.createdAtUtc) || (a.id < b.id ? -1 : 1);
+const newestFirst = (a: Note, b: Note) => Date.parse(b.createdAtUtc) - Date.parse(a.createdAtUtc) || (a.id < b.id ? 1 : -1);
+
+/** Every note of one kind, sorted; active ones show from the copy on this device until the server answers. */
+function useEveryNote(queryKey: readonly unknown[], state: "active" | "archived", kind: NoteKind, order: (a: Note, b: Note) => number) {
+  return useQuery({
+    queryKey,
+    queryFn: (context) =>
+      copyFirst(
+        context,
+        async () => (await everyNote(api.listNotes, state, kind))!.sort(order),
+        async () => (await everyNote(api.fromCopy.listNotes, state, kind))?.sort(order),
+      ),
+  });
+}
+
 /** Every habit, active or archived, oldest first: the Habits page shows them all at once. */
 export function useHabits(state: "active" | "archived") {
-  return useQuery({
-    queryKey: queryKeys.habits(state),
-    queryFn: async () => {
-      const habits: Note[] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await api.listNotes({ state, kinds: ["Habit"], cursor, limit: 100 });
-        habits.push(...page.items);
-        cursor = page.nextCursor ?? undefined;
-      } while (cursor);
-      return habits.sort((a, b) => Date.parse(a.createdAtUtc) - Date.parse(b.createdAtUtc) || (a.id < b.id ? -1 : 1));
-    },
-  });
+  return useEveryNote(queryKeys.habits(state), state, "Habit", oldestFirst);
 }
 
 /** Every budget project, active or archived, newest first. */
 export function useBudgets(state: "active" | "archived") {
-  return useQuery({
-    queryKey: queryKeys.budgets(state),
-    queryFn: async () => {
-      const budgets: Note[] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await api.listNotes({ state, kinds: ["Budget"], cursor, limit: 100 });
-        budgets.push(...page.items);
-        cursor = page.nextCursor ?? undefined;
-      } while (cursor);
-      return budgets.sort((a, b) => Date.parse(b.createdAtUtc) - Date.parse(a.createdAtUtc) || (a.id < b.id ? 1 : -1));
-    },
-  });
+  return useEveryNote(queryKeys.budgets(state), state, "Budget", newestFirst);
 }
 
 export function usePatchNote() {

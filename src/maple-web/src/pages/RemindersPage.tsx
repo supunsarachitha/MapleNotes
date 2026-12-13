@@ -1,9 +1,9 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { NoteCard } from "../components/NoteCard";
 import { EmptyState, Spinner } from "../components/ui";
-import { api } from "../lib/api";
 import { calendarDay, localDateKey } from "../lib/dates";
 import { pushSupport } from "../lib/push";
+import { noteQueryFn } from "../lib/queries";
 import { useReminders } from "../lib/reminders";
 import { Link, useLocation } from "../lib/router";
 import type { Reminder } from "../lib/types";
@@ -27,11 +27,11 @@ export function RemindersPage() {
   const reminders = useReminders();
   const list = reminders.data ?? [];
   const notes = useQueries({
-    queries: list.map((reminder) => ({ queryKey: ["notes", "one", reminder.noteId], queryFn: () => api.note(reminder.noteId) })),
+    queries: list.map((reminder) => ({ queryKey: ["notes", "one", reminder.noteId], queryFn: noteQueryFn(reminder.noteId) })),
   });
   const openedNote = useQuery({
     queryKey: ["notes", "one", opened ?? ""],
-    queryFn: () => api.note(opened!),
+    queryFn: noteQueryFn(opened!),
     enabled: Boolean(opened) && !list.some((r) => r.noteId === opened),
   });
 

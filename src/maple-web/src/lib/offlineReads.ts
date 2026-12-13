@@ -9,7 +9,8 @@ import type { LabelWire, Note } from "./types";
 // then the copy answers, as it does when the request fails, a proxy answers for the server, or the service worker
 // answers from one of its saved reads (which may be older or missing notes). After a request ran out of time or
 // failed, or the worker answered from a saved copy, reads go straight to the copy for UNREACHABLE_MS, so a cold start
-// offline waits once at most, not once per list.
+// offline waits once at most, not once per list. Meanwhile the page already shows the copy's answer (answerFromCopy,
+// lib/copyFirst.ts), so a person never waits on these reads; the server's answer replaces it when it comes.
 
 /** How long a read waits for the server before the copy answers. */
 export const COPY_WAIT_MS = 4_000;
@@ -77,6 +78,19 @@ export function markUnreachable(): void {
  */
 export function serverKnownUnreachable(): boolean {
   return isOffline() || Date.now() < unreachableUntil;
+}
+
+/**
+ * The copy's answer alone, to show at once while the server's is on its way (lib/copyFirst.ts): undefined when this
+ * device holds no complete copy or the copy does not hold what was asked for. It does not count as being offline (no
+ * offline notice): the server is still being asked.
+ */
+export async function answerFromCopy<T>(offline: (copy: OpenedCopy) => Promise<T | typeof MISSING>): Promise<T | undefined> {
+  if (!(await copyUsable())) return undefined;
+  const copy = await readCopy();
+  if (!copy) return undefined;
+  const answer = await offline(open(copy));
+  return answer === MISSING ? undefined : answer;
 }
 
 /**

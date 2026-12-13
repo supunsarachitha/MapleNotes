@@ -1,12 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { api } from "../lib/api";
 import { useToday } from "../lib/daily";
 import { currentTimeZone, localDateKey, parseDateKey } from "../lib/dates";
 import { useEnabledKinds } from "../lib/kinds";
 import { useWeekStart } from "../lib/preferences";
-import { queryKeys } from "../lib/queries";
+import { calendarQueryFn, queryKeys } from "../lib/queries";
 import { Link, useLocation } from "../lib/router";
 import { IconButton, cn } from "./ui";
 
@@ -34,7 +33,7 @@ export function Calendar({ onNavigate }: { onNavigate?: () => void }) {
   const timeZone = currentTimeZone();
   const days = useQuery({
     queryKey: queryKeys.calendar(localDateKey(month), kinds),
-    queryFn: () => api.calendar(localDateKey(month), localDateKey(last), timeZone, kinds),
+    queryFn: calendarQueryFn(localDateKey(month), localDateKey(last), timeZone, kinds),
     staleTime: 30_000,
   });
   const counts = new Map(days.data?.map((day) => [day.date, day.count]));

@@ -42,19 +42,22 @@ export function NoteList({
   const query = useNotes(state, tag, q, kinds, day, label);
   const sentinel = useRef<HTMLDivElement>(null);
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
+  // The first page is still on its way from the server while the copy on this device shows it (lib/copyFirst.ts), or
+  // while a refresh runs: the next page waits for it, since asking now would cancel it and keep the copy's first page.
+  const refreshing = query.isFetching && !isFetchingNextPage;
 
   useEffect(() => {
     const element = sentinel.current;
-    if (!element || !hasNextPage) return;
+    if (!element || !hasNextPage || refreshing) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting) && !isFetchingNextPage) void fetchNextPage();
+        if (entries.some((entry) => entry.isIntersecting) && !isFetchingNextPage) void fetchNextPage({ cancelRefetch: false });
       },
       { rootMargin: "600px 0px" },
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, refreshing]);
 
   if (query.isPending) {
     return (
@@ -98,7 +101,7 @@ export function NoteList({
           {isFetchingNextPage ? (
             <Spinner className="size-5 text-stone-400" />
           ) : (
-            <Button variant="ghost" onClick={() => void fetchNextPage()}>
+            <Button variant="ghost" onClick={() => void fetchNextPage({ cancelRefetch: false })}>
               Load more
             </Button>
           )}
