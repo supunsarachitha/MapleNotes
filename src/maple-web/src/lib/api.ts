@@ -60,7 +60,18 @@ import type { NewPasskeyWire, PasskeyAssertionWire } from "./passkeys";
 import { isSavedAnswer, noteApiResponse } from "./offline";
 import { calendarFromCopy, labelsFromCopy, listFromCopy, tagsFromCopy } from "./copyQuery";
 import { copyChanged, copyUsable, forgetCopy, readCopy, type CopyFetcher } from "./noteCopy";
-import { COPY_WAIT_MS, isUnreachable, markUnreachable, MISSING, readWithCopy, resetReach, SEARCH_WAIT_MS, serverKnownUnreachable } from "./offlineReads";
+import {
+  answerFromCopy,
+  COPY_WAIT_MS,
+  isUnreachable,
+  markUnreachable,
+  MISSING,
+  readWithCopy,
+  resetReach,
+  SEARCH_WAIT_MS,
+  serverKnownUnreachable,
+  type OpenedCopy,
+} from "./offlineReads";
 import {
   canKeepOffline,
   forgetPendingChanges,
@@ -277,10 +288,32 @@ function query(params: Record<string, string | number | string[] | undefined>): 
 const SEARCH_BATCH = 100;
 const SEARCH_SCAN_LIMIT = 5_000;
 
+// How the copy of every note on this device (lib/noteCopy.ts) answers each read. The same readers serve a read the
+// server cannot answer (readWithCopy) and the answer shown at once while the server's is on its way (api.fromCopy).
+const tagsInCopy = (kinds?: NoteKind[]) => async (copy: OpenedCopy) => tagsFromCopy(await copy.notes(), kinds);
+const notesInCopy = (params: NoteListParams) => async (copy: OpenedCopy) =>
+  listFromCopy(await copy.notes(), params, { labels: copy.labels, labelsOn: copy.labelsOn }) ?? MISSING;
+const calendarInCopy = (from: string, to: string, timeZone: string, kinds: NoteKind[]) => async (copy: OpenedCopy) =>
+  calendarFromCopy(await copy.notes(), from, to, timeZone, kinds);
+const noteInCopy = (id: string) => async (copy: OpenedCopy) => (await copy.note(id)) ?? MISSING; // archived notes are not in the copy
+const labelsInCopy = (kinds?: NoteKind[]) => async (copy: OpenedCopy) => labelsFromCopy(copy.labels, await copy.notes(), kinds);
+const dailyInCopy = (date: string) => async (copy: OpenedCopy) => {
+  const note = (await copy.notes()).find((candidate) => candidate.dailyDate === date);
+  return note ? withPendingNote(note) : pendingDailyNote(date);
+};
+
+/**
+ * A note with the change this device has not sent yet shown in it (lib/outbox.ts), or null when that change archived it
+ * or moved it to the trash here (a daily note then no longer shows as the day's note).
+ */
+async function withPendingNote(note: Note): Promise<Note | null> {
+  return (await withPendingChanges({ items: [note], nextCursor: null }, { state: "active", kinds: [], firstPage: false })).items[0] ?? null;
+}
+
 async function listTags(kinds?: NoteKind[]): Promise<Tag[]> {
   return readWithCopy(
     async (timeoutMs) => decodeTags(await request<TagWire[]>("GET", `/api/v1/tags${query({ kind: kinds })}`, undefined, true, true, timeoutMs)),
-    async (copy) => tagsFromCopy(await copy.notes(), kinds),
+    tagsInCopy(kinds),
   );
 }
 
@@ -289,11 +322,12 @@ async function listTags(kinds?: NoteKind[]): Promise<Tag[]> {
  * with the changes this device has not sent yet shown in them (lib/outbox.ts).
  */
 async function listNotes(params: NoteListParams): Promise<NotePage> {
-  const page = await readWithCopy(
-    (timeoutMs) => fetchNotes(params, timeoutMs),
-    async (copy) => listFromCopy(await copy.notes(), params, { labels: copy.labels, labelsOn: copy.labelsOn }) ?? MISSING,
-    params.q ? SEARCH_WAIT_MS : undefined,
-  );
+  const page = await readWithCopy((timeoutMs) => fetchNotes(params, timeoutMs), notesInCopy(params), params.q ? SEARCH_WAIT_MS : undefined);
+  return withPendingIn(page, params);
+}
+
+/** The changes this device has not sent yet, shown in a page of notes (lib/outbox.ts). */
+function withPendingIn(page: NotePage, params: NoteListParams): Promise<NotePage> {
   return withPendingChanges(
     page,
     {
@@ -464,7 +498,7 @@ export const api = {
     readWithCopy(
       (timeoutMs) =>
         request<Array<{ date: string; count: number }>>("GET", `/api/v1/notes/calendar${query({ from, to, timeZone, kind: kinds })}`, undefined, true, true, timeoutMs),
-      async (copy) => calendarFromCopy(await copy.notes(), from, to, timeZone, kinds),
+      calendarInCopy(from, to, timeZone, kinds),
     ),
 
   /** A link's title, description and site, fetched by the server; null when the page has none. */
@@ -537,19 +571,16 @@ export const api = {
           throw error;
         }
       },
-      async (copy) => (await copy.note(id)) ?? MISSING, // archived notes are not in the copy
+      noteInCopy(id),
     );
   },
 
   /** The daily note of a day (`yyyy-MM-dd`), or null when the day has none yet. */
   async dailyNote(date: string): Promise<Note | null> {
-    // A daily note archived or moved to the trash here no longer shows as the day's note.
-    const withPending = async (note: Note) =>
-      (await withPendingChanges({ items: [note], nextCursor: null }, { state: "active", kinds: [], firstPage: false })).items[0] ?? null;
     return readWithCopy(
       async (timeoutMs) => {
         try {
-          return await withPending(await decodeNote(await request<NoteWire>("GET", `/api/v1/notes/daily/${date}`, undefined, true, true, timeoutMs)));
+          return await withPendingNote(await decodeNote(await request<NoteWire>("GET", `/api/v1/notes/daily/${date}`, undefined, true, true, timeoutMs)));
         } catch (error) {
           if (!(error instanceof ApiError) || (error.status !== 404 && !canKeepOffline(error.status))) throw error;
           // The day's note may have been started offline, on this device.
@@ -558,10 +589,7 @@ export const api = {
           throw error;
         }
       },
-      async (copy) => {
-        const note = (await copy.notes()).find((candidate) => candidate.dailyDate === date);
-        return note ? withPending(note) : pendingDailyNote(date);
-      },
+      dailyInCopy(date),
     );
   },
 
@@ -618,7 +646,7 @@ export const api = {
       return decodeLabels(
         await readWithCopy(
           (timeoutMs) => request<LabelWire[]>("GET", `/api/v1/labels${query({ kind: kinds })}`, undefined, true, true, timeoutMs),
-          async (copy) => labelsFromCopy(copy.labels, await copy.notes(), kinds),
+          labelsInCopy(kinds),
         ),
       );
     },
@@ -636,6 +664,26 @@ export const api = {
 
   /** Tags with end-to-end tag names decrypted. */
   listTags,
+
+  /**
+   * The same reads answered by the copy of every note on this device alone, with the changes not sent yet shown in
+   * them: shown at once while the server's answer is on its way (lib/copyFirst.ts). Each resolves undefined when this
+   * device holds no complete copy, or the copy does not hold what was asked for (the archive, the trash).
+   */
+  fromCopy: {
+    async listNotes(params: NoteListParams): Promise<NotePage | undefined> {
+      const page = await answerFromCopy(notesInCopy(params));
+      return page && withPendingIn(page, params);
+    },
+    note: (id: string): Promise<Note | null | undefined> => answerFromCopy(noteInCopy(id)),
+    dailyNote: (date: string): Promise<Note | null | undefined> => answerFromCopy(dailyInCopy(date)),
+    calendar: (from: string, to: string, timeZone: string, kinds: NoteKind[]) => answerFromCopy(calendarInCopy(from, to, timeZone, kinds)),
+    listTags: (kinds?: NoteKind[]): Promise<Tag[] | undefined> => answerFromCopy(tagsInCopy(kinds)),
+    async labels(kinds?: NoteKind[]): Promise<Label[] | undefined> {
+      const wires = await answerFromCopy(labelsInCopy(kinds));
+      return wires && decodeLabels(wires);
+    },
+  },
 
   deleteAttachment: async (id: string) => changes(await request<void>("DELETE", `/api/v1/attachments/${id}`)),
 

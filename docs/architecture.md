@@ -631,6 +631,20 @@ that began online continues offline and the other way round. The answers then go
 outbox as the server's, so changes not sent yet show in them. The page shows the offline notice while the copy
 answers. Reads it cannot answer (the archive, the trash, an archived note) fall back to the saved reads as before.
 
+**Showing the copy first.** The page does not wait for those reads either: with a complete copy, each query that the
+copy can answer (`lib/copyFirst.ts`, used by `lib/queries.ts`, `lib/daily.ts`, the calendar and Home's writing stats)
+starts the read above and, at the same time, asks the copy alone (`api.fromCopy`, the same readers and the same outbox
+merge, through `answerFromCopy` in `lib/offlineReads.ts`). When the copy answers first and the query has nothing to show
+yet, its answer goes into the query cache, marked as old, while the read goes on; the server's answer then replaces it
+like any refresh (stale while revalidate). So a start shows the notes as soon as IndexedDB has read them, not after the
+first round trip. The copy's early answer does not count as offline: it shows no offline notice and does not make saves
+keep changes at once; only the read itself, when it fails or runs out of time, does that as before. The early answer is
+never applied after the server's, nor over anything already shown (a refresh keeps the shown answer until the server's
+comes, without reading the copy). An infinite list puts in only the copy's first page and asks for its next page only
+once the server's first page is in (`NoteList` waits while the list is still fetching, and never cancels that fetch), so
+the next page always continues from the cursor of the page that is shown. Devices without a complete copy, and reads the
+copy cannot answer, get no early answer and wait for the server as before.
+
 **Who keeps it.** The same rules as offline reading: only for a session started with "keep me signed in", for one
 account in one encryption mode, and only while this device's switch (Settings → Notes & files → Offline, stored in
 `localStorage` as `maple-keep-all-notes`, on unless turned off) is on. Turning the switch off, a status without that

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Instant start:** a device that keeps every note (**Keep me signed in** with the Offline switch on) shows its copy
+  at once (note lists, searches, a note, the daily note, the calendar, tags and labels) and quietly replaces it with
+  the server's answer when that arrives, instead of showing a spinner until the server answers. Changes not saved yet
+  still show, and the offline notice appears only when the server really cannot be reached. Other devices behave as
+  before.
+
 - **Pin, archive, move to the trash and restore offline.** On a device that keeps notes offline, these changes no
   longer need a connection: the lists change at once (a pinned note moves to the top, an archived or trashed note
   leaves Home, marked **Not saved yet**) and the change is saved once the server can be reached, in the order made.

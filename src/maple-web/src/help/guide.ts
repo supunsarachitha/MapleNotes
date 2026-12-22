@@ -284,6 +284,9 @@ reading saved copies, which happens whenever the server cannot be reached, even 
   habits and budgets in the background and keeps them up to date, so offline you can open any of them, browse every
   list, tag, label and day, and **search** them all, even notes you never opened on this device. The archive, the
   trash, pictures and other files are not kept; they need a connection.
+- **It opens at once.** With every note kept, the app does not wait for your server when it starts or when you open a
+  list: it shows the notes on this device straight away and quietly updates them when the server's answer arrives
+  (usually within a second). This is not being offline, so the note at the top does not show for it.
 - Turn this off, or see when the copy was last updated, how many notes it holds and how much space it takes, in
   **Settings → Notes & files → Offline** (**Update now** brings it up to date at once). The switch is for this device
   only. Turning it off deletes the copy; the app then keeps only what you read recently, as before.
