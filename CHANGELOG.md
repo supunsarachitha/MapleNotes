@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Add the time when a note opens** (Settings → Writing, under Editing; off by default, saved with your account): on
+  Home, a new note from the + button starts with the current time (such as 7:00 PM) and the cursor on the next line,
+  and a note opened for editing gets a blank line and the time at its end. The time follows your device's language and
+  the time zone chosen in Settings. If nothing is written, the time is left out, so just opening a note does not change
+  it. Quick notes and Today's note are not stamped.
+
 ## [1.32.2] - 2026-12-05
 
 ### Changed
