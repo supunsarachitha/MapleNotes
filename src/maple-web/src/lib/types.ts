@@ -108,6 +108,8 @@ export interface Preferences {
   linkPreviews: boolean;
   /** Double-tap (or double-click) a note to edit it. */
   doubleTapToEdit: boolean;
+  /** Add the current time on its own line when a note opens for writing on Home. */
+  stampTimeOnOpen: boolean;
   /** Open the note editor in full screen. */
   openFullScreen: boolean;
   /** Suggest existing tags while a #tag is being typed. */

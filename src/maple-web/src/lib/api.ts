@@ -59,7 +59,7 @@ import { askToConfirm } from "./confirmation";
 import type { NewPasskeyWire, PasskeyAssertionWire } from "./passkeys";
 import { isSavedAnswer, noteApiResponse } from "./offline";
 import { calendarFromCopy, labelsFromCopy, listFromCopy, tagsFromCopy } from "./copyQuery";
-import { copyChanged, forgetCopy, type CopyFetcher } from "./noteCopy";
+import { copyChanged, copyUsable, forgetCopy, readCopy, type CopyFetcher } from "./noteCopy";
 import {
   answerFromCopy,
   COPY_WAIT_MS,
@@ -79,10 +79,12 @@ import {
   keepEdit,
   keepsChanges,
   keepNewNote,
+  keepSwitch,
   pendingDailyNote,
   withPendingChanges,
   type OutboxEntry,
   type Sender,
+  type Switches,
 } from "./outbox";
 import {
   decodeAttachment,
@@ -300,9 +302,12 @@ const dailyInCopy = (date: string) => async (copy: OpenedCopy) => {
   return note ? withPendingNote(note) : pendingDailyNote(date);
 };
 
-/** A note with the change this device has not sent yet shown in it (lib/outbox.ts). */
-async function withPendingNote(note: Note): Promise<Note> {
-  return (await withPendingChanges({ items: [note], nextCursor: null }, { state: "active", kinds: [], firstPage: false })).items[0]!;
+/**
+ * A note with the change this device has not sent yet shown in it (lib/outbox.ts), or null when that change archived it
+ * or moved it to the trash here (a daily note then no longer shows as the day's note).
+ */
+async function withPendingNote(note: Note): Promise<Note | null> {
+  return (await withPendingChanges({ items: [note], nextCursor: null }, { state: "active", kinds: [], firstPage: false })).items[0] ?? null;
 }
 
 async function listTags(kinds?: NoteKind[]): Promise<Tag[]> {
@@ -323,16 +328,27 @@ async function listNotes(params: NoteListParams): Promise<NotePage> {
 
 /** The changes this device has not sent yet, shown in a page of notes (lib/outbox.ts). */
 function withPendingIn(page: NotePage, params: NoteListParams): Promise<NotePage> {
-  return withPendingChanges(page, {
-    state: params.state,
-    kinds: params.kinds ?? ["Note"],
-    firstPage: !params.cursor,
-    tag: params.tag,
-    label: params.label,
-    q: params.q,
-    createdFrom: params.createdFrom,
-    createdBefore: params.createdBefore,
-  });
+  return withPendingChanges(
+    page,
+    {
+      state: params.state,
+      kinds: params.kinds ?? ["Note"],
+      firstPage: !params.cursor,
+      tag: params.tag,
+      label: params.label,
+      q: params.q,
+      createdFrom: params.createdFrom,
+      createdBefore: params.createdBefore,
+    },
+    noteFromCopy,
+  );
+}
+
+/** A note as the copy of every note on this device holds it (pinned or moved out of the archive here, for example). */
+async function noteFromCopy(id: string): Promise<Note | null> {
+  if (!(await copyUsable())) return null;
+  const item = (await readCopy())?.notes.find((candidate) => candidate.id === id);
+  return item ? decodeNote(item.wire) : null;
 }
 
 async function fetchNotes(params: NoteListParams, timeoutMs?: number): Promise<NotePage> {
@@ -383,6 +399,18 @@ export interface NoteListParams {
 }
 
 /** What PATCH /api/v1/notes/{id} can change; omitted fields stay as they are. */
+/** The switches of a change, when it changes nothing else (only those can be kept offline); null otherwise. */
+function onlySwitches(patch: NoteChanges): Switches | null {
+  const { isPinned, isArchived, isTrashed, ...rest } = patch;
+  if (Object.values(rest).some((value) => value !== undefined)) return null;
+  const switches: Switches = {
+    ...(isPinned !== undefined ? { isPinned } : {}),
+    ...(isArchived !== undefined ? { isArchived } : {}),
+    ...(isTrashed !== undefined ? { isTrashed } : {}),
+  };
+  return Object.keys(switches).length > 0 ? switches : null;
+}
+
 export interface NoteChanges {
   isPinned?: boolean;
   isArchived?: boolean;
@@ -586,8 +614,24 @@ export const api = {
     );
   },
 
-  async patchNote(id: string, patch: NoteChanges): Promise<Note> {
-    return changes(await decodeNote(await request<NoteWire>("PATCH", `/api/v1/notes/${id}`, patch)));
+  /**
+   * Changes a note's pinning, archiving, trash, kind or labels. With `seen` (the note as it was shown), pinning,
+   * archiving and the trash are kept on this device when the server cannot be reached, like a save (`saveOrKeep`), and
+   * sent later in the order they were made; the most recent change wins (lib/outbox.ts). Kinds and labels still need
+   * the server.
+   */
+  async patchNote(id: string, patch: NoteChanges, seen?: Note): Promise<Note> {
+    const send = async (timeoutMs?: number) =>
+      changes(await decodeNote(await request<NoteWire>("PATCH", `/api/v1/notes/${id}`, patch, true, true, timeoutMs)));
+    const switches = onlySwitches(patch);
+    if (!seen || !switches) return send();
+    // A note with a change still waiting here gets this one queued with it, so they reach the server in order.
+    if (await hasPendingChange(id)) {
+      const kept = await keepSwitch(seen, switches);
+      void syncNow();
+      return kept;
+    }
+    return saveOrKeep(send, () => keepSwitch(seen, switches));
   },
 
   /** Deletes a note for good, whether or not it is in the trash. */
@@ -833,7 +877,8 @@ export const WRITE_GIVE_UP_MS = 30_000;
 export const SEND_WAIT_MS = 20_000;
 
 /**
- * A save (a new note, or an edit: Home, todo lists, quick notes, ticked items, habit marks, daily notes) that never
+ * A save (a new note, or an edit: Home, todo lists, quick notes, ticked items, habit marks, daily notes; pinning,
+ * archiving, the trash) that never
  * waits for ever. While the app knows the server cannot be reached (the offline notice shows, or a request just found
  * it unreachable), the change is kept on this device at once (`keep(false)`: never sent). Otherwise it is sent and
  * waits at most WRITE_WAIT_MS; with no answer by then, or an answer that the server cannot be reached, it is kept
@@ -908,6 +953,9 @@ export const outboxSender: Sender = {
     const mood = await openMoodFromDevice(entry.noteId, entry);
     const fields = await encodeNewNote(content, entry.kind, mood);
     await request<NoteWire>("POST", "/api/v1/notes", { ...fields, attachmentIds: [], kind: entry.kind }, true, true, SEND_WAIT_MS);
+  },
+  async patch(noteId: string, switches: Switches): Promise<void> {
+    changes(await request<NoteWire>("PATCH", `/api/v1/notes/${noteId}`, switches, true, true, SEND_WAIT_MS));
   },
 };
 

@@ -535,6 +535,12 @@ export function EditingSection() {
           checked={preferences.doubleTapToEdit}
           onChange={(doubleTapToEdit) => save({ doubleTapToEdit })}
         />
+        <PreferenceSwitch
+          label="Add the time when a note opens"
+          description="On Home, a new note from the + button starts with the current time, and a note opened for editing gets a blank line and the time at its end. If you write nothing, the time is left out."
+          checked={preferences.stampTimeOnOpen}
+          onChange={(stampTimeOnOpen) => save({ stampTimeOnOpen })}
+        />
       </div>
     </Section>
   );

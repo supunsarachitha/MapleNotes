@@ -246,7 +246,7 @@ export function ProjectHeader({
                 icon={readOnly ? ArchiveRestore : Archive}
                 onSelect={() =>
                   patch.mutate(
-                    { id: note.id, isArchived: !readOnly },
+                    { id: note.id, seen: note, isArchived: !readOnly },
                     {
                       onSuccess: () => toast.info(readOnly ? `Restored "${budget.name}".` : "Archived. Find it under Archived projects on Budgets."),
                       onError: () => toast.error("That didn't work. Please try again."),

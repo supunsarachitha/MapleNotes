@@ -2,7 +2,7 @@
 
 Features and settings Maple Notes does not have yet, from a comparison with similar note apps (Google Keep, Memos,
 Standard Notes, Joplin, Obsidian) and a check of the code as of version 1.10.1, kept up to date since (last reviewed for
-1.32.1). Numbers are for reference only; they are not an order of work. The suggested starting point is 1 (offline
+1.33.0). Numbers are for reference only; they are not an order of work. The suggested starting point is 1 (offline
 use), then 2.
 
 ## Biggest gaps
@@ -10,8 +10,9 @@ use), then 2.
 Features most note apps have.
 
 1. **Offline use.** A device that stays signed in keeps every active note and searches them offline, and new notes and
-   edits made offline are saved once the server can be reached again. Files (pictures included), the archive and the
-   trash, and changes other than writing (pinning, archiving, labels, the trash) still need a connection.
+   edits made offline are saved once the server can be reached again, as are pinning, archiving, moving to the trash
+   and restoring. Files (pictures included), labels, reading the archive and the trash, and deleting for good still need
+   a connection.
 2. **Reminders and due dates.** Todo lists and habits have no reminder or due date, and todo items have no due date.
    (Notes and quick notes have reminders, sent as notifications, since 1.20.)
 

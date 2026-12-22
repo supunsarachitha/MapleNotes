@@ -6,7 +6,7 @@ import { AttachmentThumbnail } from "./AttachmentGallery";
 import { applyFormat, FormatToolbar, shortcutFormat } from "./FormatToolbar";
 import { calendarDay, formatDate } from "../lib/dates";
 import { focusAtEnd } from "../lib/focus";
-import { formatBytes } from "../lib/format";
+import { formatBytes, formatClock } from "../lib/format";
 import { usePreferences } from "../lib/preferences";
 import { shrinkPhoto } from "../lib/shrinkPhoto";
 import { useInvalidateNotes, useLabels } from "../lib/queries";
@@ -14,6 +14,7 @@ import { useEnabledKinds } from "../lib/kinds";
 import { LABEL_STYLES, labelsOf, parseLabelIds } from "../lib/labels";
 import { saveDailyNote } from "../lib/daily";
 import { joinTitle, splitTitle } from "../lib/titles";
+import { restamp, type TimeStamp } from "../lib/timeStamp";
 import { StickerPackError, stickerFile, stickersAllowed, stickerFileName, type Sticker } from "../lib/stickers";
 import { moodAllowed, type Attachment, type Note, type NoteKind, type NoteMood } from "../lib/types";
 import { useVisibleArea } from "../lib/viewport";
@@ -72,7 +73,9 @@ function fromAttachment(attachment: Attachment): ComposerFile {
  * With the mood tracker on, a smiley button chooses the note's mood; with stickers on, a sticker button adds stickers
  * from the packs in this browser (notes and quick notes only, as in Falcon Notes). A collapsible composer shows one
  * line while it is empty and unfocused, and opens the full editor when it gets focus. A launched composer (Home's +
- * button) is always full screen and hidden while closed; closing it keeps the draft for the next time it opens.
+ * button) is always full screen and hidden while closed; closing it keeps the draft for the next time it opens. With
+ * `stampTime` (Home) and the matching preference on, the current time is added to the text each time the composer opens
+ * (lib/timeStamp.ts); a time nothing was written after is left out of the note, the draft and the unsaved check.
  */
 export function Composer({
   note,
@@ -86,6 +89,7 @@ export function Composer({
   collapsible = false,
   launched,
   defaultLabels = false,
+  stampTime = false,
 }: {
   /** The note to edit; omit to write a new note. */
   note?: Note;
@@ -107,6 +111,8 @@ export function Composer({
   launched?: { open: boolean; onClose: () => void; onDraftChange?: (hasDraft: boolean) => void };
   /** A new note starts with the labels chosen in Settings → Labels, shown as chips the writer can take off. */
   defaultLabels?: boolean;
+  /** Add the current time when the composer opens, if Settings → Editing → Add the time when a note opens is on (Home only). */
+  stampTime?: boolean;
 }) {
   const preferences = usePreferences();
   const withTitle = allowTitle && preferences.noteTitles && !daily;
@@ -114,7 +120,12 @@ export function Composer({
   const [initial] = useState(() => (note && withTitle ? splitTitle(note.content) : { title: "", body: note?.content ?? initialText }));
   const [suggested, setSuggested] = useState(suggestTitle);
   const [title, setTitle] = useState(() => initial.title || suggested);
-  const [text, setText] = useState(initial.body);
+  const stamping = stampTime && preferences.stampTimeOnOpen;
+  // An edit is stamped as it starts; a launched composer each time it opens (below).
+  const [stamp, setStamp] = useState<TimeStamp | null>(() => (note && stamping ? restamp(initial.body, null, formatClock()) : null));
+  const [text, setText] = useState(stamp ? stamp.stamped : initial.body);
+  // Set when the text was just stamped: the caret then goes to its end, on the line after the time.
+  const caretToEnd = useRef(false);
   const [files, setFiles] = useState<ComposerFile[]>(() => note?.attachments.map(fromAttachment) ?? []);
   const [saving, setSaving] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -200,14 +211,21 @@ export function Composer({
     [],
   );
 
-  const words = countWords(withTitle ? `${title} ${text}` : text);
   const uploading = files.some((f) => !f.attachment && !f.error);
   const attachmentIds = files.flatMap((f) => (f.attachment ? [f.attachment.id] : []));
-  const content = daily ? joinTitle(daily.title, text) : withTitle ? joinTitle(title, text) : text;
   // A title only counts as something written when the user typed it, not when it is just today's date.
   const typedTitle = withTitle && title.trim().length > 0 && title.trim() !== suggested.trim();
+  const sameFiles = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
+  const filesChanged = editing && !sameFiles(files.map((f) => f.attachment?.id ?? f.key), note.attachments.map((a) => a.id));
+  const moodChanged = editing && offersMood && mood !== (note.mood ?? null);
+  // The added time is left out while nothing else was written: not in the text, the title, the files or the mood.
+  const otherChanges = editing ? filesChanged || moodChanged || (withTitle && title !== initial.title) : typedTitle || files.length > 0 || mood !== null;
+  const dropStamp = stamp !== null && text === stamp.stamped && !otherChanges;
+  const body = dropStamp ? stamp.base : text;
+  const words = countWords(withTitle ? `${title} ${body}` : body);
+  const content = daily ? joinTitle(daily.title, body) : withTitle ? joinTitle(title, body) : body;
   const canSave =
-    !saving && !uploading && content.length <= MAX_LENGTH && (text.trim().length > 0 || attachmentIds.length > 0 || typedTitle);
+    !saving && !uploading && content.length <= MAX_LENGTH && (body.trim().length > 0 || attachmentIds.length > 0 || typedTitle);
 
   function update(key: string, changes: Partial<ComposerFile>) {
     setFiles((current) => current.map((f) => (f.key === key ? { ...f, ...changes } : f)));
@@ -280,6 +298,12 @@ export function Composer({
 
   async function save(): Promise<boolean> {
     if (!canSave) return false;
+    // Only the added time and nothing else: the note stays as it was.
+    if (editing && stamp && !dirty) {
+      setFullscreen(false);
+      onDone?.();
+      return true;
+    }
     setSaving(true);
     try {
       // Without the mood tracker, an edit keeps the note's mood as it is.
@@ -303,6 +327,7 @@ export function Composer({
         setSuggested(next);
         setTitle(next);
         setText("");
+        setStamp(null);
         setFiles([]);
         setMood(null);
         setPicker(null);
@@ -326,12 +351,7 @@ export function Composer({
 
   // Unsaved: an edit that differs from the note (text, files or mood), or a new note with anything in it. Leaving the
   // page then asks first (lib/router.tsx, LeaveDialog).
-  const sameFiles = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
-  const dirty = editing
-    ? content !== note.content ||
-      !sameFiles(files.map((f) => f.attachment?.id ?? f.key), note.attachments.map((a) => a.id)) ||
-      (offersMood && mood !== (note.mood ?? null))
-    : text.trim().length > 0 || typedTitle || files.length > 0 || mood !== null;
+  const dirty = editing ? content !== note.content || filesChanged || moodChanged : body.trim().length > 0 || otherChanges;
   const onDraftChange = launched?.onDraftChange;
   const hasDraft = !editing && dirty;
   useEffect(() => onDraftChange?.(hasDraft), [hasDraft, onDraftChange]);
@@ -355,12 +375,36 @@ export function Composer({
       }
       files.forEach(removeFile);
       setText(initialText);
+      setStamp(null);
       setTitle(suggested);
       setMood(null);
       setPicker(null);
       setFullscreen(false);
     },
   });
+
+  // A launched composer is stamped each time it opens, replacing a time left untouched since the last opening; on
+  // closing, a time nothing was written after is taken out again, so the kept draft does not hold it.
+  const launchedOpen = launched?.open ?? false;
+  useLayoutEffect(() => {
+    if (!launched) return;
+    if (launchedOpen && stamping) {
+      const next = restamp(text, stamp, formatClock());
+      setStamp(next);
+      setText(next.stamped);
+      caretToEnd.current = true;
+    } else if (!launchedOpen && dropStamp) {
+      setText(stamp.base);
+      setStamp(null);
+    }
+    // Only when the composer opens or closes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [launchedOpen]);
+  useLayoutEffect(() => {
+    if (!caretToEnd.current) return;
+    caretToEnd.current = false;
+    focusAtEnd(textarea.current);
+  }, [text]);
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (suggestions.onKeyDown(event)) return;

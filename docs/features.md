@@ -9,6 +9,8 @@ Everything Maple Notes does, feature by feature. The in-app Help explains how to
   label, archive (and restore), print (or save as PDF), and delete into a trash that keeps notes for 30 days (or 7, 14,
   90 days, a year, or until you empty it), with Undo; or, with the trash off, delete for good after confirming.
   Leaving a note you have not saved (Back, a link, closing the tab) asks first, so a draft is never lost by accident.
+  Optionally, a note opened for writing on Home starts with the current time on its own line (a new note), or gets a
+  blank line and the time at its end (an edit), for a log with times; the time is left out if nothing is written.
 - **Reminders.** Ask to be reminded of a note or quick note, once or every day, week or month. Reminders arrive as
   notifications on every device where you turn them on, even when the app is closed (on iPhone and iPad, once it is on
   the Home Screen), and a Reminders page lists what is coming up. The server sends them itself (Web Push), with no
@@ -113,7 +115,9 @@ Everything Maple Notes does, feature by feature. The in-app Help explains how to
   Settings → Notes & files turns this off for the device. Such a device also opens at once online: lists, searches,
   the calendar, tags and labels show the copy straight away and update from the server a moment later. New notes and
   edits made offline are kept on the device and saved when the server can be reached again; an edit never overwrites
-  a newer one made elsewhere, it is saved as a separate note instead. Signing out deletes them. It also opens offline
+  a newer one made elsewhere, it is saved as a separate note instead. Pinning, archiving, moving to the trash and
+  restoring work offline too: the lists change at once and the change is saved later, in the order made (the most
+  recent change wins). Signing out deletes them. It also opens offline
   on a network that hangs (a VPN or private DNS left on, Wi-Fi without internet) and when a proxy such as Cloudflare
   answers with an error or its sign-in page.
 - **Appearance.** Light or dark (or follow your device), seven accent colours, the size of note text, the side menu's

@@ -36,15 +36,15 @@ export function useRemoveNote(
       return;
     }
     patch.mutate(
-      { id: note.id, isTrashed: true },
+      { id: note.id, seen: note, isTrashed: true },
       {
-        onSuccess: () =>
+        onSuccess: (trashed) =>
           toast.info(`${noun} moved to the trash.`, {
             label: "Undo",
-            // The card is gone by now, so this does not depend on it.
+            // The card is gone by now, so this does not depend on it. Offline, the move kept on this device is undone.
             onClick: () =>
               void api
-                .patchNote(note.id, { isTrashed: false })
+                .patchNote(note.id, { isTrashed: false }, trashed)
                 .then(invalidate)
                 .catch(() => toast.error("Could not restore it. Find it in Settings → Backup & data → Trash.")),
           }),

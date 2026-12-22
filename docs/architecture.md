@@ -665,8 +665,10 @@ uses.
 On a device that keeps notes for offline reading, a new note or new text for a note that cannot reach the server is
 kept in the page's IndexedDB (`maple-notes-outbox`, `src/maple-web/src/lib/outbox.ts`) and the save succeeds. This covers
 every save the outbox can keep: Home and daily notes, todo lists, quick notes, habits, edits, ticked items and habit
-marks (all go through `createNote`/`updateNote` in `lib/api.ts`, `saveOrKeep`). Other changes (pinning, archiving,
-labels, the trash, files) still need the server. A save never waits for ever:
+marks (all go through `createNote`/`updateNote` in `lib/api.ts`, `saveOrKeep`), and pinning, unpinning, archiving,
+unarchiving, moving to the trash and restoring (`patchNote` with the note as shown, see "Switches" below). Other
+changes (kinds, labels, files, deleting for good, emptying the trash) still need the server. A save never waits for
+ever:
 
 - **Known to be unreachable**: while the offline notice shows (the browser is offline, or the notes shown are saved
   copies: the service worker marked an answer `X-Maple-Offline`, or the copy of every note answered), or a request found
@@ -704,6 +706,20 @@ waiting change:
 Further edits of a waiting note replace its text, and while a note has a change waiting every save of it goes to the
 outbox, so changes reach the server in the order they were made. A change sent while a newer edit arrived stays as an
 edit of the version the server just returned.
+
+**Switches** (pinning, archiving, the trash) are kept in the same entry as the note's waiting text, as `switches`
+(the value chosen here for each), `switchBase` (what each was before it was first changed here) and `trashedAtUtc`. A
+note with no waiting text gets an entry of type `switch`, whose text is kept only to show the note and never sent. They
+are sent after the entry's text, with `PATCH /api/v1/notes/{id}`, which sets absolute values and does not change the
+note's `updatedAtUtc`, so sending it twice does no harm and a waiting text edit still matches its
+`expectedUpdatedAtUtc`. The conflict rule is: **the most recent change wins**, with no copy made; a switch set back to
+its `switchBase` is dropped and nothing is sent for it. Like text, a note has one entry, so a later switch of a note joins its entry and goes out
+at that entry's place in the queue; PATCH sets each note's switches as a whole, so the end state is the same. A 404 drops the switch silently, other refusals drop it with
+the server's message, and unreachable statuses, server errors, 401 and 403 leave it for the next round. The lists
+show the change at once: the mutation (`usePatchNote`) moves the note out of the loaded lists it no longer belongs
+in, including the archive and the trash, which are not read offline, and `withPendingChanges` places it in the lists
+it now belongs in, looking it up in the copy of every note. Restoring from the archive or the trash offline therefore
+works only while that list is still loaded.
 
 The app sends waiting changes while it is open and the account's notes can be read (the shell is shown): at once, when
 the browser reports it is online, when the app is shown again, after a save of a note that has a waiting change, and

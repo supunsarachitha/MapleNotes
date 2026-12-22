@@ -26,6 +26,11 @@ on the + button shows a draft is waiting. Your newest notes are at the top.
   delete it. Editing starts with the cursor at the end of the note, ready to carry on. Archived notes wait in the
   **Archive**, where you can restore them, and deleted ones in the [trash](/trash). To edit a note faster, turn on
   **Double-tap to edit** in [Settings → Writing](/settings/writing), then double-tap the note (or double-click it).
+- **Adding the time.** Turn on **Add the time when a note opens** in [Settings → Writing](/settings/writing), under
+  Editing, to keep a log with times. On Home, a new note from the + button then starts with the current time (such as
+  7:00 PM) and the cursor on the line below; a note you edit there gets a blank line and the time at its end. The time
+  uses your device's language and the time zone chosen in Settings. If you close the note without writing anything,
+  the time is left out, so just opening a note does not change it. Quick notes and Today's note are not stamped.
 - **Printing a note.** Choose **Print…** in its **⋯** menu. Only that note is printed, black on white, with its pictures
   and the names of its other files. To keep it as a PDF, choose **Save as PDF** in the print dialog.
 - **Leaving before saving.** If you go back, or to another page, while a new note or an edit is not saved yet, Maple
@@ -289,8 +294,14 @@ reading saved copies, which happens whenever the server cannot be reached, even 
   offline. These changes are kept on this device, marked **Not saved yet**, and saved by themselves once the server can
   be reached again, while the app is open. While the note at the top shows, saving keeps them at once; otherwise a save
   waits at most about 5 seconds for the server (in airplane mode some phones neither connect nor fail) and then keeps
-  the change. Each one is saved once, even if the server got it before the connection dropped. Pinning, archiving,
-  labels, the trash and adding files still need a connection.
+  the change. Each one is saved once, even if the server got it before the connection dropped.
+- Pinning, unpinning, archiving, moving to the trash and restoring work offline too: the note moves at once (a pinned
+  note to the top, an archived or trashed one off Home) and the change is saved later, in the order you made it. If the
+  note was also pinned, archived or trashed on another device meanwhile, your most recent change wins. Restoring from
+  the archive or the trash offline works only while that list is still open from before, since those lists are not
+  kept on the device.
+- Labels, opening the archive or the trash, emptying the trash, deleting for good and adding files still need a
+  connection.
 - If a note you edited offline was also changed on another device in the meantime, nothing is overwritten: your
   version is saved as a separate note, next to the other one, and the app tells you.
 - With end-to-end encryption, the saved copies stay encrypted. When the app opens offline, enter your password to unlock

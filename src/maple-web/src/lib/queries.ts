@@ -1,8 +1,16 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryFunctionContext } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryFunctionContext,
+} from "@tanstack/react-query";
 import { api } from "./api";
 import { copyFirst, firstPageOnly } from "./copyFirst";
 import { e2ee } from "./e2ee";
 import { dayRange } from "./dates";
+import { inState } from "./outbox";
 import type { NoteChanges } from "./api";
 import type { NoteListParams } from "./api";
 import type { AuthStatus, Note, NoteKind, NotePage, NoteState } from "./types";
@@ -205,12 +213,44 @@ export function useBudgets(state: "active" | "archived") {
   return useEveryNote(queryKeys.budgets(state), state, "Budget", newestFirst);
 }
 
+/**
+ * Pins, archives, moves to the trash, restores, moves to another kind or relabels a note. Pass the note as it was shown
+ * (`seen`): pinning, archiving and the trash are then kept on this device when the server cannot be reached, and the
+ * lists show the change at once, also those that cannot be read again offline (the archive, the trash).
+ */
 export function usePatchNote() {
+  const client = useQueryClient();
   const invalidate = useInvalidateNotes();
   return useMutation({
-    mutationFn: ({ id, ...changes }: NoteChanges & { id: string }) => api.patchNote(id, changes),
-    onSuccess: invalidate,
+    mutationFn: ({ id, seen, ...changes }: NoteChanges & { id: string; seen?: Note }) => api.patchNote(id, changes, seen),
+    onSuccess: (note) => {
+      if (note?.pending) showInLists(client, note);
+      return invalidate();
+    },
   });
+}
+
+const LIST_STATES: readonly string[] = ["feed", "pinned", "active", "archived", "trash"];
+
+/**
+ * Shows a note changed on this device in the lists already loaded: it leaves those it no longer belongs in and is
+ * replaced in the others. Lists that can be read again then add it where it now belongs (lib/outbox.ts).
+ */
+function showInLists(client: ReturnType<typeof useQueryClient>, note: Note): void {
+  const update = (items: Note[], state: string) =>
+    items.flatMap((item) => (item.id !== note.id ? [item] : inState(note, state) ? [note] : []));
+  for (const [key, data] of client.getQueriesData<unknown>({ queryKey: queryKeys.notes })) {
+    const [, first, second] = key as unknown[];
+    if (typeof first === "string" && LIST_STATES.includes(first) && isPages(data)) {
+      client.setQueryData(key, { ...data, pages: data.pages.map((page) => ({ ...page, items: update(page.items, first) })) });
+    } else if ((first === "habits" || first === "budgets") && typeof second === "string" && Array.isArray(data)) {
+      client.setQueryData(key, update(data as Note[], second));
+    }
+  }
+}
+
+function isPages(data: unknown): data is InfiniteData<NotePage> {
+  return typeof data === "object" && data !== null && Array.isArray((data as { pages?: unknown }).pages);
 }
 
 export function useDeleteNote() {
