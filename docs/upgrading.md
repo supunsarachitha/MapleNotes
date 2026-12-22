@@ -22,6 +22,12 @@ Database migrations run automatically at startup, after an automatic backup.
 
 ## Notes for each version
 
+### From 1.32 to 1.33
+
+Nothing to do: there are no migrations or new tables. One new account preference, `stampTimeOnOpen` (off by default),
+is returned and accepted by the preferences API; clients that do not send it keep the default. Turn it on in
+**Settings → Writing → Add the time when a note opens** to have Home notes start with the current time.
+
 ### From 1.32.0 to 1.32.1
 
 Nothing to do: there are no migrations, new settings or API changes. **Back up now** no longer shows "Could not start

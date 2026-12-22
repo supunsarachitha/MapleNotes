@@ -48,6 +48,7 @@ public sealed class PreferencesTests : IAsyncLifetime
         Assert.Equal((false, false), (preferences.QuickNoteTitles, preferences.DoubleTapToEdit)); // both opt-in
         Assert.Equal((false, false, true, ""), (preferences.TagSuggestions, preferences.Labels, preferences.Trash, preferences.MenuOrder));
         Assert.False(preferences.OpenFullScreen); // opt-in
+        Assert.False(preferences.StampTimeOnOpen); // opt-in
         Assert.True(preferences.HelpMenu);
         Assert.Equal("", preferences.DailyNoteTemplate); // no template until one is chosen
         Assert.Equal("", preferences.DefaultLabels); // new notes start without labels
@@ -63,6 +64,7 @@ public sealed class PreferencesTests : IAsyncLifetime
             NoteTitles = true, DateInTitles = true, DateFormat = "dddd, d MMMM yyyy", TodoLists = false, QuickNotes = false, DailyNotes = true,
             HabitTracker = true, ShrinkPhotos = true, Archive = false, Tags = false, MenuTextSize = "Large", NoteTextSize = "Small", TrashDays = 90, WeekStart = "Monday", TimeZone = "Asia/Colombo",
             QuickNoteTitles = true, DoubleTapToEdit = true, TagSuggestions = true, OpenFullScreen = true, Labels = true, Trash = false, MenuOrder = "help,home,todo",
+            StampTimeOnOpen = true,
             HelpMenu = false, PhotoSize = "Small", DailyNoteTemplate = Guid.CreateVersion7().ToString(),
             DefaultLabels = $"{Guid.CreateVersion7()},{Guid.CreateVersion7()}",
         };

@@ -69,6 +69,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "writing", group: "Editing", label: "Open the editor in full screen", keywords: ["fullscreen", "distraction free", "focus mode", "editor"] },
   { section: "writing", group: "Editing", label: "Suggest tags while typing", keywords: ["tags", "hashtag", "autocomplete", "suggestions"] },
   { section: "writing", group: "Editing", label: "Double-tap to edit", keywords: ["double click", "tap", "edit"] },
+  { section: "writing", group: "Editing", label: "Add the time when a note opens", keywords: ["time", "timestamp", "stamp", "clock", "journal", "log"] },
   { section: "writing", group: "Extras", label: "Daily notes", keywords: ["today", "journal", "diary"] },
   { section: "writing", group: "Extras", label: "Daily-note template", keywords: ["template", "journal", "daily template"] },
   { section: "writing", group: "Extras", label: "Mood tracker", keywords: ["mood", "smiley", "feelings", "emotion"] },

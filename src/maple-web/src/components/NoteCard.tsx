@@ -59,7 +59,16 @@ const same = (content: string) => content;
  * note shows at once and is saved in the background (lib/noteEditor.ts); with Double-tap to edit on, double-tapping or
  * double-clicking the note opens it for editing. Deleting moves it to the trash, unless the trash is turned off.
  */
-export function NoteCard({ note, showKind = true }: { note: Note; showKind?: boolean }) {
+export function NoteCard({
+  note,
+  showKind = true,
+  stampTime = false,
+}: {
+  note: Note;
+  showKind?: boolean;
+  /** Editing adds the current time, if Settings → Editing → Add the time when a note opens is on (Home only). */
+  stampTime?: boolean;
+}) {
   const [editing, setEditing] = useState(false);
   const [choosingLabels, setChoosingLabels] = useState(false);
   const [reminding, setReminding] = useState(false);
@@ -107,7 +116,7 @@ export function NoteCard({ note, showKind = true }: { note: Note; showKind?: boo
   if (editing) {
     // Timeline notes get the title field, and quick notes when titles are on for them; todo lists are edited as they are.
     const allowTitle = note.kind === "Note" || (note.kind === "Quick" && quickNoteTitles);
-    return <Composer note={{ ...note, content }} onDone={() => setEditing(false)} allowTitle={allowTitle} autoFocus />;
+    return <Composer note={{ ...note, content }} onDone={() => setEditing(false)} allowTitle={allowTitle} stampTime={stampTime} autoFocus />;
   }
 
   const tapToEdit = doubleTapToEdit && !note.isArchived;

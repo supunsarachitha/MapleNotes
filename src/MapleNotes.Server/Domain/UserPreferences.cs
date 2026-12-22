@@ -135,6 +135,12 @@ public sealed record UserPreferences
     public bool DoubleTapToEdit { get; init; }
 
     /// <summary>
+    /// Add the current time on its own line when a note opens for writing on Home (a new note from the + button, or a
+    /// note opened for editing there); off by default. Only the web app reads it.
+    /// </summary>
+    public bool StampTimeOnOpen { get; init; }
+
+    /// <summary>
     /// Open the note editor in full screen: when an existing note is edited, and when the new-note box is focused; off by
     /// default.
     /// </summary>

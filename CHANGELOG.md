@@ -15,6 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The most recent change wins, so no copy is made; a note with both new text and such a change waiting gets both.
   Labels, files, reading the archive or trash, and deleting for good still need a connection.
 
+## [1.33.0] - 2026-12-21
+
+### Added
+
+- **Add the time when a note opens** (Settings → Writing, under Editing; off by default, saved with your account): on
+  Home, a new note from the + button starts with the current time (such as 7:00 PM) and the cursor on the next line,
+  and a note opened for editing gets a blank line and the time at its end. The time follows your device's language and
+  the time zone chosen in Settings. If nothing is written, the time is left out, so just opening a note does not change
+  it. Quick notes and Today's note are not stamped.
+
 ## [1.32.2] - 2026-12-05
 
 ### Changed
@@ -1129,7 +1139,8 @@ First release.
 - **Uploaded files** are served inline only for passive media types, and always with `nosniff` and a sandboxing
   Content-Security-Policy.
 
-[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.32.2...HEAD
+[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.33.0...HEAD
+[1.33.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.32.2...v1.33.0
 [1.32.2]: https://github.com/supunsarachitha/MapleNotes/compare/v1.32.1...v1.32.2
 [1.32.1]: https://github.com/supunsarachitha/MapleNotes/compare/v1.32.0...v1.32.1
 [1.32.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.31.3...v1.32.0

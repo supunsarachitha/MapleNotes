@@ -9,6 +9,8 @@ Everything Maple Notes does, feature by feature. The in-app Help explains how to
   label, archive (and restore), print (or save as PDF), and delete into a trash that keeps notes for 30 days (or 7, 14,
   90 days, a year, or until you empty it), with Undo; or, with the trash off, delete for good after confirming.
   Leaving a note you have not saved (Back, a link, closing the tab) asks first, so a draft is never lost by accident.
+  Optionally, a note opened for writing on Home starts with the current time on its own line (a new note), or gets a
+  blank line and the time at its end (an edit), for a log with times; the time is left out if nothing is written.
 - **Reminders.** Ask to be reminded of a note or quick note, once or every day, week or month. Reminders arrive as
   notifications on every device where you turn them on, even when the app is closed (on iPhone and iPad, once it is on
   the Home Screen), and a Reminders page lists what is coming up. The server sends them itself (Web Push), with no

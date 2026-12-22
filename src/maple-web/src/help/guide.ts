@@ -26,6 +26,11 @@ on the + button shows a draft is waiting. Your newest notes are at the top.
   delete it. Editing starts with the cursor at the end of the note, ready to carry on. Archived notes wait in the
   **Archive**, where you can restore them, and deleted ones in the [trash](/trash). To edit a note faster, turn on
   **Double-tap to edit** in [Settings → Writing](/settings/writing), then double-tap the note (or double-click it).
+- **Adding the time.** Turn on **Add the time when a note opens** in [Settings → Writing](/settings/writing), under
+  Editing, to keep a log with times. On Home, a new note from the + button then starts with the current time (such as
+  7:00 PM) and the cursor on the line below; a note you edit there gets a blank line and the time at its end. The time
+  uses your device's language and the time zone chosen in Settings. If you close the note without writing anything,
+  the time is left out, so just opening a note does not change it. Quick notes and Today's note are not stamped.
 - **Printing a note.** Choose **Print…** in its **⋯** menu. Only that note is printed, black on white, with its pictures
   and the names of its other files. To keep it as a PDF, choose **Save as PDF** in the print dialog.
 - **Leaving before saving.** If you go back, or to another page, while a new note or an edit is not saved yet, Maple
