@@ -15,7 +15,7 @@ import { useOffline } from "../lib/offline";
 import { usePreferences } from "../lib/preferences";
 import { useLabels } from "../lib/queries";
 import { Link, useLocation } from "../lib/router";
-import type { NoteKind } from "../lib/types";
+import type { Note, NoteKind } from "../lib/types";
 
 function FilterHeader({ icon: Icon, marker, label }: { icon: typeof Hash; marker?: ReactNode; label: string }) {
   return (
@@ -129,6 +129,9 @@ function OfflineSearchNote() {
   );
 }
 
+/** A note on Home's lists: editing it may add the current time (Settings → Editing). */
+const homeCard = (note: Note) => <NoteCard note={note} stampTime />;
+
 /** Home: today's note, the composer, pinned notes and the feed; or, with ?tag=, ?q=, ?day= or ?label=, the matching notes. */
 export function HomePage() {
   const { params } = useLocation();
@@ -184,20 +187,21 @@ export function HomePage() {
           <TodayCard today={today} />
         </div>
       )}
-      <NewNoteButton />
+      <NewNoteButton stampTime />
       {/* Room at the bottom so the + button never covers the last note. */}
       <div className="flex flex-col gap-6 pb-20">
         <NoteList
           state="pinned"
           showEndMarker={false}
           hideIds={hideIds}
+          renderNote={homeCard}
           header={
             <h2 className={cn(sectionHeading, "flex items-center gap-1.5")}>
               <Pin className="size-3.5" aria-hidden="true" /> Pinned
             </h2>
           }
         />
-        <NoteList state="feed" hideIds={hideIds} header={<h2 className={sectionHeading}>Recent</h2>} empty={<GettingStarted />} />
+        <NoteList state="feed" hideIds={hideIds} renderNote={homeCard} header={<h2 className={sectionHeading}>Recent</h2>} empty={<GettingStarted />} />
       </div>
     </>
   );
@@ -213,6 +217,7 @@ export function NewNoteButton({
   allowTitle = true,
   placeholder,
   defaultLabels = true,
+  stampTime = false,
 }: {
   /** The kind of note the button writes. */
   kind?: NoteKind;
@@ -222,6 +227,8 @@ export function NewNoteButton({
   placeholder?: string;
   /** Start new notes with the labels chosen in Settings → Labels (Home only). */
   defaultLabels?: boolean;
+  /** Start each opening with the current time, if Settings → Editing → Add the time when a note opens is on (Home only). */
+  stampTime?: boolean;
 } = {}) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(false);
@@ -253,6 +260,7 @@ export function NewNoteButton({
         allowTitle={allowTitle}
         {...(placeholder ? { placeholder } : {})}
         defaultLabels={defaultLabels}
+        stampTime={stampTime}
       />
     </>
   );

@@ -27,6 +27,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   photoSize: "Large",
   linkPreviews: false,
   doubleTapToEdit: false,
+  stampTimeOnOpen: false,
   openFullScreen: false,
   tagSuggestions: false,
   labels: false,

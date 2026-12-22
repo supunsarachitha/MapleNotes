@@ -17,6 +17,7 @@ function zoned(name: string, options: Intl.DateTimeFormatOptions): Intl.DateTime
 const absolute = () => zoned("absolute", { dateStyle: "medium", timeStyle: "short" });
 const shortDate = () => zoned("short", { month: "short", day: "numeric" });
 const shortDateWithYear = () => zoned("shortYear", { dateStyle: "medium" });
+const clock = () => zoned("clock", { timeStyle: "short" });
 
 /** "just now", "5 min. ago", "yesterday", "Sep 12", "Sep 12, 2024" — compact, feed-style. */
 export function formatRelative(iso: string, now: Date = new Date()): string {
@@ -35,6 +36,11 @@ export function formatRelative(iso: string, now: Date = new Date()): string {
 /** Full date and time, for tooltips. */
 export function formatAbsolute(iso: string): string {
   return absolute().format(new Date(iso));
+}
+
+/** The time of day in the chosen time zone, in the device's language: "7:00 PM" or "19:00". */
+export function formatClock(date: Date = new Date()): string {
+  return clock().format(date);
 }
 
 /** A count with its noun: "1 note", "2,400 notes"; `many` defaults to `one` plus "s". */
