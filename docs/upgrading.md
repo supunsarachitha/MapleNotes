@@ -22,6 +22,12 @@ Database migrations run automatically at startup, after an automatic backup.
 
 ## Notes for each version
 
+### From 1.33 to 1.34
+
+Nothing to do: there are no migrations, new tables, settings or API changes. Both changes are in the web app: a device
+that keeps every note offline now opens with its copy at once, and pinning, archiving, moving to the trash and
+restoring work offline. Open the app once while online after updating so the new version is saved for offline use.
+
 ### From 1.32 to 1.33
 
 Nothing to do: there are no migrations or new tables. One new account preference, `stampTimeOnOpen` (off by default),

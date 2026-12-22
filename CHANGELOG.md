@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.34.0] - 2026-12-21
+
 ### Added
 
 - **Instant start:** a device that keeps every note (**Keep me signed in** with the Offline switch on) shows its copy
@@ -1145,7 +1147,8 @@ First release.
 - **Uploaded files** are served inline only for passive media types, and always with `nosniff` and a sandboxing
   Content-Security-Policy.
 
-[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.33.0...HEAD
+[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.34.0...HEAD
+[1.34.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.33.0...v1.34.0
 [1.33.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.32.2...v1.33.0
 [1.32.2]: https://github.com/supunsarachitha/MapleNotes/compare/v1.32.1...v1.32.2
 [1.32.1]: https://github.com/supunsarachitha/MapleNotes/compare/v1.32.0...v1.32.1
