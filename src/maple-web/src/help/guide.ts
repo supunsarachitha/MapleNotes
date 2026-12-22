@@ -291,8 +291,14 @@ reading saved copies, which happens whenever the server cannot be reached, even 
   offline. These changes are kept on this device, marked **Not saved yet**, and saved by themselves once the server can
   be reached again, while the app is open. While the note at the top shows, saving keeps them at once; otherwise a save
   waits at most about 5 seconds for the server (in airplane mode some phones neither connect nor fail) and then keeps
-  the change. Each one is saved once, even if the server got it before the connection dropped. Pinning, archiving,
-  labels, the trash and adding files still need a connection.
+  the change. Each one is saved once, even if the server got it before the connection dropped.
+- Pinning, unpinning, archiving, moving to the trash and restoring work offline too: the note moves at once (a pinned
+  note to the top, an archived or trashed one off Home) and the change is saved later, in the order you made it. If the
+  note was also pinned, archived or trashed on another device meanwhile, your most recent change wins. Restoring from
+  the archive or the trash offline works only while that list is still open from before, since those lists are not
+  kept on the device.
+- Labels, opening the archive or the trash, emptying the trash, deleting for good and adding files still need a
+  connection.
 - If a note you edited offline was also changed on another device in the meantime, nothing is overwritten: your
   version is saved as a separate note, next to the other one, and the app tells you.
 - With end-to-end encryption, the saved copies stay encrypted. When the app opens offline, enter your password to unlock

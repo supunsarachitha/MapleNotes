@@ -314,7 +314,7 @@ describe("TodoPage", () => {
     expect(screen.getByRole("menuitem", { name: "Labels…" })).toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: "Move to trash" }));
 
-    await waitFor(() => expect(patch).toHaveBeenCalledWith(list.id, { isTrashed: true }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith(list.id, { isTrashed: true }, expect.objectContaining({ id: list.id })));
     expect(await screen.findByText("List moved to the trash.")).toBeInTheDocument();
   });
 

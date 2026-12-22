@@ -93,7 +93,7 @@ describe("Trash", () => {
     const [first, second] = await screen.findAllByRole("article");
 
     await user.click(within(first!).getByRole("button", { name: "Restore" }));
-    await waitFor(() => expect(patch).toHaveBeenCalledWith(report.id, { isTrashed: false }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith(report.id, { isTrashed: false }, expect.objectContaining({ id: report.id })));
     expect(await screen.findByText("Restored.")).toBeInTheDocument();
 
     await user.click(within(second!).getByRole("button", { name: "Delete forever…" }));

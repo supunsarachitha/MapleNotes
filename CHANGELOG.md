@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Pin, archive, move to the trash and restore offline.** On a device that keeps notes offline, these changes no
+  longer need a connection: the lists change at once (a pinned note moves to the top, an archived or trashed note
+  leaves Home, marked **Not saved yet**) and the change is saved once the server can be reached, in the order made.
+  The most recent change wins, so no copy is made; a note with both new text and such a change waiting gets both.
+  Labels, files, reading the archive or trash, and deleting for good still need a connection.
+
 ## [1.33.0] - 2026-12-21
 
 ### Added

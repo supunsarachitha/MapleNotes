@@ -155,11 +155,11 @@ describe("Quick notes", () => {
     const [quickMenu, noteMenu] = screen.getAllByRole("button", { name: "Note actions" });
     await user.click(quickMenu!);
     await user.click(await screen.findByRole("menuitem", { name: "Move to Home" }));
-    await waitFor(() => expect(patch).toHaveBeenCalledWith("q1", { kind: "Note" }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith("q1", { kind: "Note" }, expect.objectContaining({ id: "q1" })));
 
     await user.click(noteMenu!);
     await user.click(await screen.findByRole("menuitem", { name: "Move to quick notes" }));
-    await waitFor(() => expect(patch).toHaveBeenCalledWith("n1", { kind: "Quick" }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith("n1", { kind: "Quick" }, expect.objectContaining({ id: "n1" })));
   });
 
   it("offers no move to quick notes while they are turned off", async () => {

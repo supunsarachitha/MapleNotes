@@ -161,7 +161,7 @@ export function HabitRow({
               icon={Archive}
               onSelect={() =>
                 patch.mutate(
-                  { id: note.id, isArchived: true },
+                  { id: note.id, seen: note, isArchived: true },
                   {
                     onSuccess: () =>
                       toast.info(
@@ -283,7 +283,7 @@ export function ArchivedHabitRow({ note }: { note: Note }) {
         className="h-9"
         onClick={() =>
           patch.mutate(
-            { id: note.id, isArchived: false },
+            { id: note.id, seen: note, isArchived: false },
             {
               onSuccess: () => toast.info(`Restored "${name}".`),
               onError: () => toast.error("That didn't work. Please try again."),

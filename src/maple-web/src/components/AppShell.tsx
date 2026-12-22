@@ -229,7 +229,7 @@ function OfflineNotice() {
         {!offline
           ? `Saving changes made offline. ${waiting}`
           : keepsChanges
-            ? `You are offline. ${readable} New notes and edits are kept here and saved when you are back online.${pending > 0 ? ` ${waiting}` : ""}`
+            ? `You are offline. ${readable} New notes, edits, pinning, archiving and the trash are kept here and saved when you are back online.${pending > 0 ? ` ${waiting}` : ""}`
             : "You are offline. You can read notes you opened recently on this device; changes cannot be saved until you are back online."}
         {offline && serverUnreachable() && (
           <>

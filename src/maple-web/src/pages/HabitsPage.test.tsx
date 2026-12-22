@@ -171,14 +171,14 @@ describe("Habits", () => {
 
     await user.click(screen.getByRole("button", { name: "Habit actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Archive" }));
-    await waitFor(() => expect(patch).toHaveBeenCalledWith(read.id, { isArchived: true }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith(read.id, { isArchived: true }, expect.objectContaining({ id: read.id })));
 
     await user.click(screen.getByRole("button", { name: "Habit actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Move to trash" }));
-    await waitFor(() => expect(patch).toHaveBeenCalledWith(read.id, { isTrashed: true }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith(read.id, { isTrashed: true }, expect.objectContaining({ id: read.id })));
     expect(await screen.findByText("Habit moved to the trash.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(patch).toHaveBeenLastCalledWith(read.id, { isTrashed: false }));
+    await waitFor(() => expect(patch).toHaveBeenLastCalledWith(read.id, { isTrashed: false }, expect.objectContaining({ id: read.id })));
     expect(remove).not.toHaveBeenCalled();
   });
 
@@ -211,6 +211,6 @@ describe("Habits", () => {
     expect(screen.getByText("3 days")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Stretch, / })).not.toBeInTheDocument(); // no days to tick
     await user.click(screen.getByRole("button", { name: "Restore" }));
-    await waitFor(() => expect(patch).toHaveBeenCalledWith(stretch.id, { isArchived: false }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith(stretch.id, { isArchived: false }, expect.objectContaining({ id: stretch.id })));
   });
 });

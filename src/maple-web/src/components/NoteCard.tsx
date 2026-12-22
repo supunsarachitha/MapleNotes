@@ -101,7 +101,7 @@ export function NoteCard({
   const printing = usePrintNote(note, title, body);
 
   function change(changes: { isPinned?: boolean; isArchived?: boolean; kind?: Note["kind"] }, message: string) {
-    patch.mutate({ id: note.id, ...changes }, {
+    patch.mutate({ id: note.id, seen: note, ...changes }, {
       onSuccess: () => toast.info(message),
       onError: () => toast.error("That didn't work. Please try again."),
     });
@@ -129,29 +129,36 @@ export function NoteCard({
       )}
     >
       <header className="-mt-1 mb-1 flex items-center gap-2 text-sm text-stone-500 dark:text-stone-400">
-        <time dateTime={note.createdAtUtc} title={formatAbsolute(note.createdAtUtc)}>
-          {formatRelative(note.createdAtUtc)}
-        </time>
-        {edited && <span title={`Edited ${formatAbsolute(note.updatedAtUtc)}`}>· edited</span>}
-        {moodTracker && note.mood && <MoodBadge mood={note.mood} />}
-        {showKind && note.kind !== "Note" && (
-          <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-            {note.kind === "Todo" ? "Todo list" : "Quick note"}
-          </span>
-        )}
-        {note.pending && (
-          <span
-            className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400"
-            title="Kept on this device until the server can be reached."
-          >
-            <CloudUpload className="size-3.5" aria-hidden="true" /> Not saved yet
-          </span>
-        )}
-        {note.isPinned && !note.isArchived && (
-          <span className="inline-flex items-center gap-1 text-maple-600 dark:text-maple-400">
-            <Pin className="size-3.5" aria-hidden="true" /> Pinned
-          </span>
-        )}
+        {/* The details wrap to a second line on narrow phones; the menu stays on the first. */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+          <time dateTime={note.createdAtUtc} title={formatAbsolute(note.createdAtUtc)} className="whitespace-nowrap">
+            {formatRelative(note.createdAtUtc)}
+          </time>
+          {edited && (
+            <span className="whitespace-nowrap" title={`Edited ${formatAbsolute(note.updatedAtUtc)}`}>
+              · edited
+            </span>
+          )}
+          {moodTracker && note.mood && <MoodBadge mood={note.mood} />}
+          {showKind && note.kind !== "Note" && (
+            <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+              {note.kind === "Todo" ? "Todo list" : "Quick note"}
+            </span>
+          )}
+          {note.pending && (
+            <span
+              className="inline-flex items-center gap-1 whitespace-nowrap text-amber-700 dark:text-amber-400"
+              title="Kept on this device until the server can be reached."
+            >
+              <CloudUpload className="size-3.5" aria-hidden="true" /> Not saved yet
+            </span>
+          )}
+          {note.isPinned && !note.isArchived && (
+            <span className="inline-flex items-center gap-1 whitespace-nowrap text-maple-600 dark:text-maple-400">
+              <Pin className="size-3.5" aria-hidden="true" /> Pinned
+            </span>
+          )}
+        </div>
         <div className="-mr-2 ml-auto">
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>

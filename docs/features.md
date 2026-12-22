@@ -114,7 +114,9 @@ Everything Maple Notes does, feature by feature. The in-app Help explains how to
   connection and shows and searches all of them, still encrypted on the device for end-to-end accounts; a switch in
   Settings → Notes & files turns this off for the device. New notes and edits made offline are
   kept on the device and saved when the server can be reached again; an edit never overwrites a newer one made
-  elsewhere, it is saved as a separate note instead. Signing out deletes them. It also opens offline on a network that
+  elsewhere, it is saved as a separate note instead. Pinning, archiving, moving to the trash and restoring work offline
+  too: the lists change at once and the change is saved later, in the order made (the most recent change wins).
+  Signing out deletes them. It also opens offline on a network that
   hangs (a VPN or private DNS left on, Wi-Fi without internet) and when a proxy such as Cloudflare answers with an
   error or its sign-in page.
 - **Appearance.** Light or dark (or follow your device), seven accent colours, the size of note text, the side menu's
