@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Docs:** the threat model's section on a future quantum computer now says that a recorded sign-in of an end-to-end
+  account holds the sign-in key (and lets the password be guessed offline), that ML-DSA passkeys exist, that a push
+  message also needs the subscription's `auth` secret to open, and which Caddy and nginx versions use a post-quantum
+  key exchange by default. Post-quantum passkeys are on the roadmap as an item of their own.
+
 ## [1.34.0] - 2026-12-21
 
 ### Added
