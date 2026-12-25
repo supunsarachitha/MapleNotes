@@ -32,7 +32,7 @@ In Development, the interactive API reference is at <http://localhost:5051/scala
 | Crypto | .NET `AesGcm` and `HKDF`, ASP.NET Core Data Protection, Identity password hasher; in the browser, WebCrypto and Argon2id from `hash-wasm` |
 | Web | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, Radix UI, react-markdown, fflate (ZIP export in the browser), a service worker for offline reading and encrypted media |
 | Tests | xUnit v3, `WebApplicationFactory`, Vitest, Testing Library |
-| Container | Multi-stage, multi-architecture build; chiseled Ubuntu runtime image |
+| Container | Multi-stage, multi-architecture build; chiseled Ubuntu 26.04 runtime image (OpenSSL 3.5) |
 
 Architecture, file formats and design decisions: [docs/architecture.md](architecture.md).
 

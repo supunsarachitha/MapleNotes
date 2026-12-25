@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The container now runs on Microsoft's `aspnet:10.0-resolute-chiseled-extra` image (Ubuntu 26.04, OpenSSL 3.5)
+  instead of the Ubuntu 24.04 one (OpenSSL 3.0). It is the same kind of image: chiseled, non-root, with ICU and
+  time-zone data. HTTPS connections the server opens itself (push delivery, link previews) can now use the hybrid
+  post-quantum key exchange X25519MLKEM768 when the other side offers it. Nothing to do when upgrading.
+
 ## [1.34.0] - 2026-12-21
 
 ### Added

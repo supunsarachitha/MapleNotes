@@ -5,7 +5,7 @@
 # Stages
 #   web      Node.js builds the React SPA into static files.
 #   build    .NET SDK restores and publishes the server for the target CPU architecture.
-#   runtime  Chiseled Ubuntu with the ASP.NET Core runtime: no shell, no package manager, non-root user (UID 1654).
+#   runtime  Chiseled Ubuntu 26.04 with the ASP.NET Core runtime: no shell, no package manager, non-root user (UID 1654).
 #
 # Multi-architecture: the build stages run on the builder's native platform and cross-publish for $TARGETARCH,
 # so `docker buildx build --platform linux/amd64,linux/arm64 .` works without emulating the SDK.
@@ -40,7 +40,9 @@ RUN dotnet publish src/MapleNotes.Server/MapleNotes.Server.csproj \
 
 # ---------------------------------------------------------------------------------------------------------------------
 # "-extra" adds ICU and time-zone data, needed to export notes grouped by the user's local dates.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:34effe1dcde0312696c4d45bcb8782f8b3f8dbc7b05510e4c80b3d7ba23252b6 AS runtime
+# "resolute" is Ubuntu 26.04 with OpenSSL 3.5, which gives .NET post-quantum algorithms (ML-KEM, ML-DSA) and lets the
+# server's own outgoing HTTPS (push delivery, link previews) negotiate the hybrid X25519MLKEM768 key exchange.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute-chiseled-extra@sha256:d7907c67789aaf7d5e097dbe44b56519e21b464139cf64e7a44d0e1597a6ecc2 AS runtime
 
 LABEL org.opencontainers.image.title="Maple Notes" \
       org.opencontainers.image.description="Self-hosted micro-note taking, encrypted at rest or end to end" \

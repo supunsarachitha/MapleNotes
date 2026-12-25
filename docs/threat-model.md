@@ -332,6 +332,11 @@ decrypt later": someone stores encrypted data or traffic now and breaks it once 
 | Push notifications | RFC 8291 (P-256 key agreement), VAPID (ES256) | A recorded message could be read later; it holds a note's first line at most, never end-to-end text. | Browsers and push services. |
 | Image and web app signatures | cosign / Sigstore (elliptic curves) | A future attacker could forge a signature on a modified image or file list. | Sigstore. |
 
+**The server's own outgoing HTTPS:** Maple Notes itself opens HTTPS connections for two things only: delivering push
+notifications to the browsers' push services, and fetching linked pages for link previews (off by default). The
+container image has OpenSSL 3.5 (Ubuntu 26.04), so these connections negotiate the hybrid post-quantum key exchange
+X25519MLKEM768 with any service that offers it, and fall back to a classical one with those that do not.
+
 **What you can do now:** use end-to-end encryption, so even recorded traffic holds only ciphertext, and serve Maple
 Notes through a proxy that negotiates a post-quantum key exchange. The move of the affected parts is on the
 [roadmap](roadmap.md#post-quantum).
