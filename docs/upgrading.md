@@ -22,6 +22,15 @@ Database migrations run automatically at startup, after an automatic backup.
 
 ## Notes for each version
 
+### From 1.34 to 1.35
+
+Nothing to do: there are no migrations, new tables, settings, preferences or endpoints, and nothing changed for API
+clients. On a device where you stay signed in, saving is now instant and changes are sent to the server in the
+background ("Not saved yet" shows until the server has them). Open the app once while online after updating so the
+new service worker installs; it deletes its old copies of recently read lists, and offline reading then comes from
+the copy of every note kept on the device. The archive and the trash need a connection. If the new version does not
+start, go back to `ghcr.io/supunsarachitha/maplenotes:v1.34.1` and open an issue.
+
 ### From 1.34.0 to 1.34.1
 
 Nothing to do: there are no migrations, new tables, settings or API changes. The container image now runs on Ubuntu

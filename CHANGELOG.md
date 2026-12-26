@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.35.0] - 2026-12-26
+
 ### Changed
 
 - Saving is instant on a device where you stay signed in: every change (new notes, edits, ticked items, habit marks,
@@ -1180,7 +1182,8 @@ First release.
 - **Uploaded files** are served inline only for passive media types, and always with `nosniff` and a sandboxing
   Content-Security-Policy.
 
-[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.34.1...HEAD
+[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.35.0...HEAD
+[1.35.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.34.1...v1.35.0
 [1.34.1]: https://github.com/supunsarachitha/MapleNotes/compare/v1.34.0...v1.34.1
 [1.34.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.33.0...v1.34.0
 [1.33.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.32.2...v1.33.0
