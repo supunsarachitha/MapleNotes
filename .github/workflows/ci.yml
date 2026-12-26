@@ -42,6 +42,21 @@ jobs:
           npm test
           npm run build
 
+      # docs/openapi.json is written from the server code by the Debug build above, and the web app's
+      # src/lib/api.generated.ts is generated from it. Both are committed, so regenerate them and fail when they differ:
+      # an API change that was not regenerated (or a hand edit) never reaches main. See docs/development.md.
+      - name: API description and web app types are up to date
+        working-directory: src/maple-web
+        run: |
+          npm run api:types
+          changed=$(git status --porcelain -- ../../docs/openapi.json src/lib/api.generated.ts)
+          if [ -n "$changed" ]; then
+            echo "::error::docs/openapi.json or src/lib/api.generated.ts is out of date. Run 'dotnet build' and 'npm run api:types' (src/maple-web), then commit both files."
+            echo "$changed"
+            git --no-pager diff --stat -- ../../docs/openapi.json src/lib/api.generated.ts
+            exit 1
+          fi
+
       # The build manifest (dist/build-manifest.json) lists a SHA-256 hash per web app file, so that anyone can check
       # an instance against a release. That only works if a commit always builds to the same files: build again and
       # compare.
