@@ -55,6 +55,16 @@ describe("the service worker's saved reads when the session ends (#245)", () => 
     expect(deleted).toHaveBeenCalledWith("maple-offline-data");
   });
 
+  it("are kept when a read made while signed out gets 401 (the sign-in page), so unlocking offline still works", async () => {
+    const deleted = vi.fn(async () => true);
+    vi.stubGlobal("caches", { delete: deleted });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 })));
+    const { request } = await import("./api/request");
+
+    await expect(request("GET", "/api/v1/auth/session-key")).rejects.toMatchObject({ status: 401 });
+    expect(deleted).not.toHaveBeenCalled();
+  });
+
   it("are left alone when there is no Cache Storage (an insecure page)", async () => {
     await expect(forgetWorkerReads()).resolves.toBeUndefined();
   });

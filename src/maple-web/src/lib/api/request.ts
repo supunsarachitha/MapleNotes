@@ -51,6 +51,9 @@ async function readProblem(response: Response): Promise<ProblemDetails> {
   }
 }
 
+/** Reads of the account's notes, tags and labels. */
+const NOTE_READ = /^\/api\/v1\/(notes|tags|labels)(\/|\?|$)/;
+
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 /** How long the app waits for the session's secret before it shows the unlock screen instead (lib/e2ee.ts). */
@@ -112,7 +115,9 @@ export async function request<T>(
   // The session has ended: nothing of the account stays on the device (the service worker deletes its copies too).
   if (response.status === 401 && method === "GET") {
     void forgetCopy();
-    void forgetWorkerReads();
+    // The note reads the worker used to see itself (before #245) tell it too. Only those: reads made while signed out
+    // (the sign-in page) also get 401, and must not delete what a sign-in just saved for unlocking offline.
+    if (NOTE_READ.test(path)) void forgetWorkerReads();
   }
 
   if (!response.ok) {
