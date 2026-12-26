@@ -16,46 +16,46 @@ notices (MIT) and the licenses of its Ubuntu packages inside the image.
 | @floating-ui/dom (npm) | 1.8.0 | MIT | <https://github.com/floating-ui/floating-ui> |
 | @floating-ui/react-dom (npm) | 2.1.9 | MIT | <https://github.com/floating-ui/floating-ui> |
 | @floating-ui/utils (npm) | 0.2.12 | MIT | <https://github.com/floating-ui/floating-ui> |
-| @radix-ui/primitive (npm) | 1.1.7 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-arrow (npm) | 1.1.16 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-collection (npm) | 1.1.16 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-compose-refs (npm) | 1.1.5 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-context (npm) | 1.2.2 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-dialog (npm) | 1.2.0 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-direction (npm) | 1.1.5 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-dismissable-layer (npm) | 1.1.20 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-dropdown-menu (npm) | 2.1.25 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-focus-guards (npm) | 1.1.6 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-focus-scope (npm) | 1.2.0 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-id (npm) | 1.1.4 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-menu (npm) | 2.1.25 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-popper (npm) | 1.3.8 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-portal (npm) | 1.1.18 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-presence (npm) | 1.1.11 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-primitive (npm) | 2.1.11 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-roving-focus (npm) | 1.1.20 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-slot (npm) | 1.4.0 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-use-callback-ref (npm) | 1.1.4 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-use-controllable-state (npm) | 1.2.6 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-use-effect-event (npm) | 0.0.5 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-use-is-hydrated (npm) | 0.1.3 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-use-layout-effect (npm) | 1.1.4 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-use-rect (npm) | 1.1.4 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/react-use-size (npm) | 1.1.5 | MIT | <https://github.com/radix-ui/primitives> |
-| @radix-ui/rect (npm) | 1.1.3 | MIT | <https://github.com/radix-ui/primitives> |
-| @tanstack/query-core (npm) | 5.104.1 | MIT | <https://github.com/TanStack/query> |
-| @tanstack/react-query (npm) | 5.104.1 | MIT | <https://github.com/TanStack/query> |
+| @radix-ui/env-check (npm) | 0.0.2 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/primitive (npm) | 1.2.1 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-arrow (npm) | 1.1.18 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-collection (npm) | 1.2.1 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-compose-refs (npm) | 1.1.6 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-context (npm) | 1.3.1 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-dialog (npm) | 1.3.2 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-direction (npm) | 1.2.1 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-dismissable-layer (npm) | 1.2.2 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-dropdown-menu (npm) | 2.2.2 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-focus-guards (npm) | 1.2.1 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-focus-scope (npm) | 1.3.2 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-id (npm) | 1.1.5 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-menu (npm) | 2.2.2 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-popper (npm) | 1.4.1 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-portal (npm) | 1.2.1 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-presence (npm) | 1.1.12 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-primitive (npm) | 2.2.1 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-roving-focus (npm) | 1.2.2 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-slot (npm) | 1.5.1 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-use-callback-ref (npm) | 1.1.6 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-use-controllable-state (npm) | 1.3.1 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-use-effect-event (npm) | 0.0.6 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-use-is-hydrated (npm) | 0.1.4 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-use-layout-effect (npm) | 1.1.5 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-use-rect (npm) | 1.1.5 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/react-use-size (npm) | 1.1.6 | MIT | <https://github.com/radix-ui/primitives> |
+| @radix-ui/rect (npm) | 1.1.4 | MIT | <https://github.com/radix-ui/primitives> |
+| @tanstack/query-core (npm) | 5.108.4 | MIT | <https://github.com/TanStack/query> |
+| @tanstack/react-query (npm) | 5.108.4 | MIT | <https://github.com/TanStack/query> |
 | @types/debug (npm) | 4.1.13 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/estree (npm) | 1.0.9 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/estree-jsx (npm) | 1.0.5 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/hast (npm) | 3.0.5 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/mdast (npm) | 4.0.4 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/ms (npm) | 2.1.0 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
-| @types/react (npm) | 19.3.0 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
+| @types/react (npm) | 19.3.3 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/unist (npm) | 3.0.3 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/unist (npm) | 2.0.11 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @ungap/structured-clone (npm) | 1.4.0 | ISC | <https://github.com/ungap/structured-clone> |
-| aria-hidden (npm) | 1.2.6 | MIT | <https://github.com/theKashey/aria-hidden> |
 | bail (npm) | 2.0.2 | MIT |  |
 | ccount (npm) | 2.0.1 | MIT |  |
 | character-entities (npm) | 2.0.2 | MIT |  |
@@ -74,7 +74,7 @@ notices (MIT) and the licenses of its Ubuntu packages inside the image.
 | extend (npm) | 3.0.2 | MIT | <https://github.com/justmoon/node-extend> |
 | fflate (npm) | 0.8.3 | MIT | <https://github.com/101arrowz/fflate> |
 | get-nonce (npm) | 1.0.1 | MIT |  |
-| hash-wasm (npm) | 4.12.0 | MIT | <https://github.com/Daninet/hash-wasm> |
+| hash-wasm (npm) | 4.13.0 | MIT | <https://github.com/Daninet/hash-wasm> |
 | hast-util-to-jsx-runtime (npm) | 2.3.6 | MIT |  |
 | hast-util-whitespace (npm) | 3.0.0 | MIT |  |
 | html-url-attributes (npm) | 3.0.1 | MIT | <https://github.com/rehypejs/rehype-minify/tree/main/packages/html-url-attributes> |
@@ -85,9 +85,9 @@ notices (MIT) and the licenses of its Ubuntu packages inside the image.
 | is-hexadecimal (npm) | 2.0.1 | MIT |  |
 | is-plain-obj (npm) | 4.1.0 | MIT |  |
 | longest-streak (npm) | 3.1.0 | MIT |  |
-| lucide-react (npm) | 1.53.0 | ISC | <https://github.com/lucide-icons/lucide> |
+| lucide-react (npm) | 1.87.0 | ISC | <https://github.com/lucide-icons/lucide> |
 | markdown-table (npm) | 3.0.4 | MIT |  |
-| mdast-util-find-and-replace (npm) | 3.0.3 | MIT |  |
+| mdast-util-find-and-replace (npm) | 3.0.5 | MIT |  |
 | mdast-util-from-markdown (npm) | 2.0.3 | MIT |  |
 | mdast-util-gfm (npm) | 3.1.0 | MIT |  |
 | mdast-util-gfm-autolink-literal (npm) | 2.0.1 | MIT |  |
@@ -134,8 +134,8 @@ notices (MIT) and the licenses of its Ubuntu packages inside the image.
 | ms (npm) | 2.1.3 | MIT |  |
 | parse-entities (npm) | 4.0.2 | MIT |  |
 | property-information (npm) | 7.2.0 | MIT |  |
-| react (npm) | 19.3.0 | MIT | <https://github.com/react/react> |
-| react-dom (npm) | 19.3.0 | MIT | <https://github.com/react/react> |
+| react (npm) | 19.3.1 | MIT | <https://github.com/react/react> |
+| react-dom (npm) | 19.3.1 | MIT | <https://github.com/react/react> |
 | react-markdown (npm) | 10.1.0 | MIT |  |
 | react-remove-scroll (npm) | 2.7.2 | MIT | <https://github.com/theKashey/react-remove-scroll> |
 | react-remove-scroll-bar (npm) | 2.3.8 | MIT | <https://github.com/theKashey/react-remove-scroll-bar> |
@@ -157,22 +157,22 @@ notices (MIT) and the licenses of its Ubuntu packages inside the image.
 | unist-util-position (npm) | 5.0.0 | MIT |  |
 | unist-util-stringify-position (npm) | 4.0.0 | MIT |  |
 | unist-util-visit (npm) | 5.1.0 | MIT |  |
-| unist-util-visit-parents (npm) | 6.0.2 | MIT |  |
+| unist-util-visit-parents (npm) | 6.1.0 | MIT |  |
 | uqr (npm) | 0.1.3 | MIT | <https://github.com/unjs/uqr> |
 | use-callback-ref (npm) | 1.3.3 | MIT | <https://github.com/theKashey/use-callback-ref/> |
 | use-sidecar (npm) | 1.1.3 | MIT | <https://github.com/theKashey/use-sidecar> |
 | vfile (npm) | 6.0.3 | MIT |  |
 | vfile-message (npm) | 4.0.3 | MIT |  |
 | zwitch (npm) | 2.0.4 | MIT |  |
-| Microsoft.AspNetCore.OpenApi (nuget) | 10.0.12 | MIT | <https://asp.net/> |
-| Microsoft.Data.Sqlite.Core (nuget) | 10.0.12 | MIT | <https://docs.microsoft.com/dotnet/standard/data/sqlite/> |
-| Microsoft.EntityFrameworkCore (nuget) | 10.0.12 | MIT | <https://docs.microsoft.com/ef/core/> |
-| Microsoft.EntityFrameworkCore.Abstractions (nuget) | 10.0.12 | MIT | <https://docs.microsoft.com/ef/core/> |
-| Microsoft.EntityFrameworkCore.Relational (nuget) | 10.0.12 | MIT | <https://docs.microsoft.com/ef/core/> |
-| Microsoft.EntityFrameworkCore.Sqlite.Core (nuget) | 10.0.12 | MIT | <https://docs.microsoft.com/ef/core/> |
-| Microsoft.Extensions.DependencyModel (nuget) | 10.0.12 | MIT | <https://dot.net/> |
-| Microsoft.OpenApi (nuget) | 2.12.0 | MIT | <https://github.com/Microsoft/OpenAPI.NET> |
-| Scalar.AspNetCore (nuget) | 2.17.14 | MIT | <https://scalar.com/> |
+| Microsoft.AspNetCore.OpenApi (nuget) | 10.0.14 | MIT | <https://asp.net/> |
+| Microsoft.Data.Sqlite.Core (nuget) | 10.0.14 | MIT | <https://docs.microsoft.com/dotnet/standard/data/sqlite/> |
+| Microsoft.EntityFrameworkCore (nuget) | 10.0.14 | MIT | <https://docs.microsoft.com/ef/core/> |
+| Microsoft.EntityFrameworkCore.Abstractions (nuget) | 10.0.14 | MIT | <https://docs.microsoft.com/ef/core/> |
+| Microsoft.EntityFrameworkCore.Relational (nuget) | 10.0.14 | MIT | <https://docs.microsoft.com/ef/core/> |
+| Microsoft.EntityFrameworkCore.Sqlite.Core (nuget) | 10.0.14 | MIT | <https://docs.microsoft.com/ef/core/> |
+| Microsoft.Extensions.DependencyModel (nuget) | 10.0.14 | MIT | <https://dot.net/> |
+| Microsoft.OpenApi (nuget) | 2.12.2 | MIT | <https://github.com/Microsoft/OpenAPI.NET> |
+| Scalar.AspNetCore (nuget) | 2.19.0 | MIT | <https://scalar.com/> |
 | SQLite3MC.PCLRaw.bundle (nuget) | 2.4.0 | MIT | <https://utelle.github.io/SQLite3MultipleCiphers/> |
 | SQLite3MC.PCLRaw.lib (nuget) | 2.4.0 | MIT | <https://utelle.github.io/SQLite3MultipleCiphers/> |
 | SQLite3MC.PCLRaw.provider (nuget) | 2.4.0 | MIT | <https://utelle.github.io/SQLite3MultipleCiphers/> |
@@ -205,7 +205,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### @radix-ui/primitive 1.1.7, @radix-ui/react-arrow 1.1.16, @radix-ui/react-collection 1.1.16, @radix-ui/react-compose-refs 1.1.5, @radix-ui/react-context 1.2.2, @radix-ui/react-dialog 1.2.0, @radix-ui/react-direction 1.1.5, @radix-ui/react-dismissable-layer 1.1.20, @radix-ui/react-dropdown-menu 2.1.25, @radix-ui/react-focus-guards 1.1.6, @radix-ui/react-focus-scope 1.2.0, @radix-ui/react-id 1.1.4, @radix-ui/react-menu 2.1.25, @radix-ui/react-popper 1.3.8, @radix-ui/react-portal 1.1.18, @radix-ui/react-presence 1.1.11, @radix-ui/react-primitive 2.1.11, @radix-ui/react-roving-focus 1.1.20, @radix-ui/react-slot 1.4.0, @radix-ui/react-use-callback-ref 1.1.4, @radix-ui/react-use-controllable-state 1.2.6, @radix-ui/react-use-effect-event 0.0.5, @radix-ui/react-use-is-hydrated 0.1.3, @radix-ui/react-use-layout-effect 1.1.4, @radix-ui/react-use-rect 1.1.4, @radix-ui/react-use-size 1.1.5, @radix-ui/rect 1.1.3
+### @radix-ui/env-check 0.0.2, @radix-ui/primitive 1.2.1, @radix-ui/react-arrow 1.1.18, @radix-ui/react-collection 1.2.1, @radix-ui/react-compose-refs 1.1.6, @radix-ui/react-context 1.3.1, @radix-ui/react-dialog 1.3.2, @radix-ui/react-direction 1.2.1, @radix-ui/react-dismissable-layer 1.2.2, @radix-ui/react-dropdown-menu 2.2.2, @radix-ui/react-focus-guards 1.2.1, @radix-ui/react-focus-scope 1.3.2, @radix-ui/react-id 1.1.5, @radix-ui/react-menu 2.2.2, @radix-ui/react-popper 1.4.1, @radix-ui/react-portal 1.2.1, @radix-ui/react-presence 1.1.12, @radix-ui/react-primitive 2.2.1, @radix-ui/react-roving-focus 1.2.2, @radix-ui/react-slot 1.5.1, @radix-ui/react-use-callback-ref 1.1.6, @radix-ui/react-use-controllable-state 1.3.1, @radix-ui/react-use-effect-event 0.0.6, @radix-ui/react-use-is-hydrated 0.1.4, @radix-ui/react-use-layout-effect 1.1.5, @radix-ui/react-use-rect 1.1.5, @radix-ui/react-use-size 1.1.6, @radix-ui/rect 1.1.4
 
 ```text
 MIT License
@@ -231,7 +231,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @tanstack/query-core 5.104.1, @tanstack/react-query 5.104.1
+### @tanstack/query-core 5.108.4, @tanstack/react-query 5.108.4
 
 ```text
 MIT License
@@ -257,7 +257,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @types/debug 4.1.13, @types/estree 1.0.9, @types/estree-jsx 1.0.5, @types/hast 3.0.5, @types/mdast 4.0.4, @types/ms 2.1.0, @types/react 19.3.0, @types/unist 3.0.3, @types/unist 2.0.11
+### @types/debug 4.1.13, @types/estree 1.0.9, @types/estree-jsx 1.0.5, @types/hast 3.0.5, @types/mdast 4.0.4, @types/ms 2.1.0, @types/react 19.3.3, @types/unist 3.0.3, @types/unist 2.0.11
 
 ```text
 MIT License
@@ -303,32 +303,6 @@ OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### aria-hidden 1.2.6, react-remove-scroll 2.7.2, react-style-singleton 2.2.3, use-callback-ref 1.3.3, use-sidecar 1.1.3
-
-```text
-MIT License
-
-Copyright (c) 2017 Anton Korzunov
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 ### bail 2.0.2, ccount 2.0.1, character-entities 2.0.2, character-entities-html4 2.1.0, character-entities-legacy 3.0.0, character-reference-invalid 2.0.1, mdast-util-to-string 4.0.0, unist-util-position 5.0.0, unist-util-visit 5.1.0
 
 ```text
@@ -356,7 +330,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### comma-separated-tokens 2.0.3, hast-util-whitespace 3.0.0, is-alphabetical 2.0.1, is-alphanumerical 2.0.1, is-decimal 2.0.1, is-hexadecimal 2.0.1, mdast-util-to-hast 13.2.1, space-separated-tokens 2.0.2, unist-util-stringify-position 4.0.0, unist-util-visit-parents 6.0.2, zwitch 2.0.4
+### comma-separated-tokens 2.0.3, hast-util-whitespace 3.0.0, is-alphabetical 2.0.1, is-alphanumerical 2.0.1, is-decimal 2.0.1, is-hexadecimal 2.0.1, mdast-util-to-hast 13.2.1, space-separated-tokens 2.0.2, unist-util-stringify-position 4.0.0, zwitch 2.0.4
 
 ```text
 (The MIT License)
@@ -431,7 +405,7 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN 
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### decode-named-character-reference 1.3.0, hast-util-to-jsx-runtime 2.3.6, markdown-table 3.0.4, mdast-util-find-and-replace 3.0.3, mdast-util-from-markdown 2.0.3, mdast-util-gfm 3.1.0, mdast-util-gfm-footnote 2.1.0, mdast-util-gfm-strikethrough 2.0.1, mdast-util-to-markdown 2.1.3, micromark 4.0.3, micromark-core-commonmark 2.0.4, micromark-extension-gfm-table 2.1.2, micromark-factory-destination 2.0.1, micromark-factory-label 2.0.1, micromark-factory-space 2.1.0, micromark-factory-title 2.0.1, micromark-factory-whitespace 2.0.1, micromark-util-character 2.1.1, micromark-util-chunked 2.0.1, micromark-util-classify-character 2.0.1, micromark-util-combine-extensions 2.0.1, micromark-util-decode-numeric-character-reference 2.0.2, micromark-util-decode-string 2.0.1, micromark-util-edit-map 1.0.0, micromark-util-encode 2.0.1, micromark-util-html-tag-name 2.0.1, micromark-util-normalize-identifier 2.0.1, micromark-util-resolve-all 2.0.1, micromark-util-sanitize-uri 2.0.1, micromark-util-subtokenize 2.1.0, micromark-util-symbol 2.0.1, micromark-util-types 2.0.3, remark-gfm 4.0.1, remark-rehype 11.1.2, vfile-message 4.0.3
+### decode-named-character-reference 1.3.0, hast-util-to-jsx-runtime 2.3.6, markdown-table 3.0.4, mdast-util-find-and-replace 3.0.5, mdast-util-from-markdown 2.0.3, mdast-util-gfm 3.1.0, mdast-util-gfm-footnote 2.1.0, mdast-util-gfm-strikethrough 2.0.1, mdast-util-to-markdown 2.1.3, micromark 4.0.3, micromark-core-commonmark 2.0.4, micromark-extension-gfm-table 2.1.2, micromark-factory-destination 2.0.1, micromark-factory-label 2.0.1, micromark-factory-space 2.1.0, micromark-factory-title 2.0.1, micromark-factory-whitespace 2.0.1, micromark-util-character 2.1.1, micromark-util-chunked 2.0.1, micromark-util-classify-character 2.0.1, micromark-util-combine-extensions 2.0.1, micromark-util-decode-numeric-character-reference 2.0.2, micromark-util-decode-string 2.0.1, micromark-util-edit-map 1.0.0, micromark-util-encode 2.0.1, micromark-util-html-tag-name 2.0.1, micromark-util-normalize-identifier 2.0.1, micromark-util-resolve-all 2.0.1, micromark-util-sanitize-uri 2.0.1, micromark-util-subtokenize 2.1.0, micromark-util-symbol 2.0.1, micromark-util-types 2.0.3, remark-gfm 4.0.1, remark-rehype 11.1.2, unist-util-visit-parents 6.1.0, vfile-message 4.0.3
 
 ```text
 (The MIT License)
@@ -657,7 +631,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### hash-wasm 4.12.0
+### hash-wasm 4.13.0
 
 ```text
 MIT License
@@ -767,7 +741,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### lucide-react 1.53.0
+### lucide-react 1.87.0
 
 ```text
 ISC License
@@ -870,7 +844,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Microsoft.AspNetCore.OpenApi 10.0.12, Microsoft.Data.Sqlite.Core 10.0.12, Microsoft.EntityFrameworkCore 10.0.12, Microsoft.EntityFrameworkCore.Abstractions 10.0.12, Microsoft.EntityFrameworkCore.Relational 10.0.12, Microsoft.EntityFrameworkCore.Sqlite.Core 10.0.12, Microsoft.Extensions.DependencyModel 10.0.12, Microsoft.OpenApi 2.12.0
+### Microsoft.AspNetCore.OpenApi 10.0.14, Microsoft.Data.Sqlite.Core 10.0.14, Microsoft.EntityFrameworkCore 10.0.14, Microsoft.EntityFrameworkCore.Abstractions 10.0.14, Microsoft.EntityFrameworkCore.Relational 10.0.14, Microsoft.EntityFrameworkCore.Sqlite.Core 10.0.14, Microsoft.Extensions.DependencyModel 10.0.14, Microsoft.OpenApi 2.12.2
 
 ```text
 MIT License
@@ -949,7 +923,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### react 19.3.0, react-dom 19.3.0, scheduler 0.28.0
+### react 19.3.1, react-dom 19.3.1, scheduler 0.28.0
 
 ```text
 MIT License
@@ -981,6 +955,32 @@ SOFTWARE.
 The MIT License (MIT)
 
 Copyright (c) Espen Hovlandsdal
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### react-remove-scroll 2.7.2, react-style-singleton 2.2.3, use-callback-ref 1.3.3, use-sidecar 1.1.3
+
+```text
+MIT License
+
+Copyright (c) 2017 Anton Korzunov
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -1053,7 +1053,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Scalar.AspNetCore 2.17.14
+### Scalar.AspNetCore 2.19.0
 
 ```text
 MIT License
