@@ -20,7 +20,7 @@ export {
   refreshAntiforgeryToken,
   request,
 } from "./api/request";
-export { SEND_WAIT_MS, WRITE_GIVE_UP_MS, WRITE_WAIT_MS, onSyncRequest, syncNow } from "./api/saving";
+export { SEND_WAIT_MS, SETTLE_WAIT_MS, WRITE_GIVE_UP_MS, onSyncRequest, syncNow } from "./api/saving";
 export { copyFetcher, type NoteChanges, type NoteListParams } from "./api/notes";
 export { uploadAttachment } from "./api/attachments";
 

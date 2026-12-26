@@ -1,13 +1,16 @@
 import type { PushDevice, Reminder, ReminderRepeat } from "../types";
 import { request } from "./request";
-import { readWithoutCopy } from "./saving";
+import { readWithoutCopy, settle } from "./saving";
 
 /** Reminders and push notifications (lib/api.ts joins every area into `api`). */
 export const remindersApi = {
   reminders: {
     list: () => readWithoutCopy<Reminder[]>("/api/v1/reminders"),
-    set: (noteId: string, at: string, timeZone: string, repeat: ReminderRepeat) =>
-      request<Reminder>("PUT", `/api/v1/notes/${noteId}/reminder`, { at, timeZone, repeat }),
+    // A note written here may not be on the server yet: its kept changes are sent first.
+    set: async (noteId: string, at: string, timeZone: string, repeat: ReminderRepeat) => {
+      await settle(noteId);
+      return request<Reminder>("PUT", `/api/v1/notes/${noteId}/reminder`, { at, timeZone, repeat });
+    },
     remove: (noteId: string) => request<void>("DELETE", `/api/v1/notes/${noteId}/reminder`),
   },
   push: {
