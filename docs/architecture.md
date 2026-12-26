@@ -100,7 +100,9 @@ wire types from that:
 Types the app builds for itself (the decrypted `Note`, `Attachment`, `Label` and `Tag`, and `ProblemDetails` with its
 extension members) stay hand-written, and checks at the end of `types.ts` keep them to the server's property names,
 keep the mood and second-factor lists equal to the server's, and check that the request bodies built from these types
-have the shape the server reads. A server change that renames, removes or retypes something the app uses therefore
+have the shape the server reads. `lib/api/serverShapes.check.ts` does the same for the request bodies and small
+answers typed inline in the API client (sign-in, registration, password change, recovery, conversion, note changes).
+A server change that renames, removes or retypes something the app uses therefore
 fails `tsc`. CI regenerates both files and fails on any difference, so they cannot go stale.
 
 ## Data
