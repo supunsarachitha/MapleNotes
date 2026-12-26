@@ -14,6 +14,8 @@
     <PackageVersion Include="SQLite3MC.PCLRaw.bundle" Version="2.4.0" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
     <PackageVersion Include="Scalar.AspNetCore" Version="2.19.0" />
+    <!-- Build-time only (MIT): writes the OpenAPI description (docs/openapi.json) during Debug builds. Never shipped. -->
+    <PackageVersion Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.14" />
   </ItemGroup>
 
   <ItemGroup Label="Tests">

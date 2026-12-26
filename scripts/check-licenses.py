@@ -14,7 +14,7 @@ Usage:
   python3 scripts/check-licenses.py                                  # summary + problems
   python3 scripts/check-licenses.py --all                            # also list every package
   python3 scripts/check-licenses.py --notices THIRD-PARTY-NOTICES.md # also write the notices file
-Requires: .NET SDK, and `npm ci` in src/maple-web.
+Requires: .NET SDK, and `npm ci` in src/maple-web (and in src/maple-web/scripts/api-types for full license texts).
 """
 from __future__ import annotations
 
@@ -33,6 +33,9 @@ ROOT = Path(__file__).resolve().parent.parent
 SERVER_PROJECT = ROOT / "src/MapleNotes.Server/MapleNotes.Server.csproj"
 BUILD_TIME_PROJECTS = [SERVER_PROJECT, ROOT / "tests/MapleNotes.Server.Tests/MapleNotes.Server.Tests.csproj"]
 WEB_DIR = ROOT / "src/maple-web"
+# npm projects with a package-lock.json: the web app, and the build-time generator of its API types (its own packages,
+# because openapi-typescript needs TypeScript 5 next to the app's TypeScript 7; all dev-only, never shipped).
+NPM_PROJECTS = [WEB_DIR, WEB_DIR / "scripts/api-types"]
 NOTICES_DIR = ROOT / "scripts/notices"
 
 ALLOWED = {
@@ -191,13 +194,20 @@ def license_text_for(license_value: str, copyright_line: str) -> str:
 # ------------------------------------------------------------------------------------------------------------ npm
 
 def npm_packages() -> list[Package]:
-    lock = json.loads((WEB_DIR / "package-lock.json").read_text())
+    result = []
+    for project in NPM_PROJECTS:
+        result += npm_project_packages(project)
+    return result
+
+
+def npm_project_packages(project: Path) -> list[Package]:
+    lock = json.loads((project / "package-lock.json").read_text())
     result = []
     for path, meta in lock.get("packages", {}).items():
         if not path:
             continue  # the root project itself
         name = path.split("node_modules/")[-1]
-        folder = WEB_DIR / path
+        folder = project / path
         manifest = json.loads((folder / "package.json").read_text()) if (folder / "package.json").exists() else {}
         license_value = meta.get("license") or manifest.get("license")
         if isinstance(license_value, dict):

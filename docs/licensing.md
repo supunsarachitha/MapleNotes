@@ -91,6 +91,19 @@ automatically.
 Development-only additions, which do not ship: `Konscious.Security.Cryptography.Argon2` (MIT; the test suite's
 independent Argon2id) and `fake-indexeddb` (Apache-2.0; browser storage in unit tests).
 
+Build-time API types (see [development.md](development.md#api-description-and-web-app-types)); none of them ship:
+
+| Package | Version | License | Role |
+|---|---|---|---|
+| `Microsoft.Extensions.ApiDescription.Server` (NuGet) | 10.0.14 | MIT | Writes `docs/openapi.json` during Debug builds of the server; referenced only in Debug, so Release builds and the container image do not contain it |
+| `openapi-typescript` (npm) | 7.13.0 | MIT | Generates `src/maple-web/src/lib/api.generated.ts` from `docs/openapi.json` |
+| `typescript` (npm) | 5.9.3 | Apache-2.0 | The compiler API `openapi-typescript` needs (the web app itself uses TypeScript 7, which has none) |
+
+The two npm packages live in their own project, `src/maple-web/scripts/api-types` (with its own `package-lock.json`),
+because npm cannot give `openapi-typescript` its TypeScript 5 peer next to the app's TypeScript 7.
+`scripts/check-licenses.py` reads that lock file too; every package in it is dev-only and MIT, ISC, Apache-2.0,
+Python-2.0 or MIT/CC0, all on the allowed list.
+
 ## Reviewed exceptions
 
 | Package | License | Scope | Decision |

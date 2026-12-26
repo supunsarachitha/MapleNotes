@@ -50,13 +50,15 @@ flowchart LR
 | `src/MapleNotes.Server/Infrastructure/` | Cross-cutting code: `Configuration`, `Crypto`, `Persistence` (EF Core, migrations, backups), `Storage` (attachment files), `Hosting`, `Web` (auth, antiforgery, security headers, rate limits). |
 | `src/maple-web/` | React + TypeScript + Vite + Tailwind CSS single-page app. |
 | `src/maple-web/src/crypto/` | Browser cryptography: Argon2id in a Web Worker, HKDF, envelopes, the attachment format, recovery keys, key storage, and the shared test vectors. |
-| `src/maple-web/src/lib/` | API client (`api.ts`, the entry point that every importer and test uses, joining one module per area in `lib/api/`: `request.ts` for the antiforgery token and `request()`, `saving.ts` for saves with a deadline and the outbox fallback, `notes.ts`, `auth.ts`, `account.ts`, `reminders.ts`, `admin.ts` and `attachments.ts`), sign-in (`auth.ts`), end-to-end session (`e2ee.ts`), encryption at the API boundary (`noteCrypto.ts`), browser conversion (`conversion.ts`), habits (`habits.ts`: a habit's text, streaks and chart periods), the `yyyy-MM-dd` day keys that habits and budgets share (`dayKeys.ts`), budgets (`budgets.ts`: a project's text, the forecast and money formatting), the save queue that todo lists, habits and checkboxes ticked in notes share (`noteEditor.ts`), the side menu's items and order (`menu.ts`), the Settings search index and matcher (`settingsSearch.ts`: each setting's section, name, other words and the id of its element on the page, which a test checks against every section), label colours (`labels.ts`), tag suggestions (`tagSuggest.ts`, `caret.ts`), and loading only what is near the screen (`viewport.ts`). |
+| `src/maple-web/src/lib/` | Wire types (`types.ts`, built from `api.generated.ts`, which is generated from `docs/openapi.json`; see below), API client (`api.ts`, the entry point that every importer and test uses, joining one module per area in `lib/api/`: `request.ts` for the antiforgery token and `request()`, `saving.ts` for saves with a deadline and the outbox fallback, `notes.ts`, `auth.ts`, `account.ts`, `reminders.ts`, `admin.ts` and `attachments.ts`), sign-in (`auth.ts`), end-to-end session (`e2ee.ts`), encryption at the API boundary (`noteCrypto.ts`), browser conversion (`conversion.ts`), habits (`habits.ts`: a habit's text, streaks and chart periods), the `yyyy-MM-dd` day keys that habits and budgets share (`dayKeys.ts`), budgets (`budgets.ts`: a project's text, the forecast and money formatting), the save queue that todo lists, habits and checkboxes ticked in notes share (`noteEditor.ts`), the side menu's items and order (`menu.ts`), the Settings search index and matcher (`settingsSearch.ts`: each setting's section, name, other words and the id of its element on the page, which a test checks against every section), label colours (`labels.ts`), tag suggestions (`tagSuggest.ts`, `caret.ts`), and loading only what is near the screen (`viewport.ts`). |
 | `src/maple-web/src/sw/` | The service worker (`/sw.js`, built separately by `vite.sw.config.ts`): keeps the app and recently read notes for offline reading, decrypts end-to-end media and streams browser exports. |
 | `src/maple-web/src/export/` | The browser export, a port of the server's, with the shared export vectors. |
 | `src/maple-web/src/import/` | Restoring: a ZIP reader, the parser for every export format and for single files, and the runner that restores notes through the API. |
 | `src/maple-web/src/components/` | Shared components. The budget project's bottom sheets have one file each (`CostSheet.tsx`, `ViewCostSheet.tsx`, `MethodSheet.tsx`, `SharesSheet.tsx`, `ProjectSheet.tsx`, with shared fields in `BudgetSheetParts.tsx`; `BudgetSheets.tsx` re-exports them). The note editor is `Composer.tsx`, with its attached-files list (`ComposerFileList.tsx`), default-label chips (`DraftLabelChips.tsx`) and sticker/mood/attach buttons (`ComposerToolbarButtons.tsx`) in their own files. |
 | `src/maple-web/src/pages/` | Home (with today's daily note), Todo, Quick notes, Habits (with the progress chart and a month calendar), Budgets (the list and a project's page, with its forms as bottom sheets), Archive, Tags, Trash, Settings, Help, and the sign-in, unlock and recovery screens. Settings, Budgets, Habits and Help are loaded on first use (`components/LazyPage.tsx`); the service worker saves their files with the rest of the app, so they open offline too. |
 | `tests/MapleNotes.Server.Tests/` | Unit and integration tests (xUnit v3, `WebApplicationFactory`). |
+| `docs/openapi.json` | The server's OpenAPI description, written by Debug builds; the web app's wire types are generated from it. |
+| `src/maple-web/scripts/api-types/` | The generator of `src/lib/api.generated.ts` (`npm run api:types`), with its own packages. |
 | `scripts/` | Licence check and third-party notice generator (`check-licenses.py`, `notices/`), the instance verifier (`verify-instance.py`, tested by `test_verify_instance.py`) and the Dockerfile base-image digest refresher (`refresh-base-images.py`). |
 | `site/` | The project website, published to GitHub Pages by `.github/workflows/pages.yml` with the app's icon and the screenshots in `docs/screenshots/`. |
 
@@ -69,6 +71,41 @@ Every controller action requires a signed-in user unless marked `[AllowAnonymous
 must carry a valid antiforgery token. Both are enforced globally, so a new endpoint is secure by default. A third
 global filter (`SecondFactorEnrolmentFilter`) closes every signed-in endpoint not marked `[AllowDuringEnrolment]` to a
 session that must still set up a second factor (see below), so a new endpoint is closed to such sessions too.
+
+### API description and wire types
+
+The server's OpenAPI description, `docs/openapi.json`, is written by every Debug build from the controllers, their
+request and response records and their XML comments (`Microsoft.Extensions.ApiDescription.Server`; how to regenerate:
+[development.md](development.md#api-description-and-web-app-types)). The build tool loads the program inside its own
+process; `BuildTimeOpenApi` notices that, gives it a throwaway key and data folder and removes the hosted services, so
+nothing starts. `OpenApiDescription` makes the file say what the API really sends: enums as their names (as the
+controllers' `JsonStringEnumConverter` writes them), numbers only as numbers, no body for 202 and 204 responses, files
+as binary, and no build-machine details. The generator sorts the shared schemas with the machine's culture, so the
+project re-sorts them by ordinal name after each generation (`SortOpenApiSchemas` in the project file) and the file is
+the same with or without ICU. These transformers change only the description, never a request or response.
+No instance serves the description unless Development or `MAPLE_API_DOCS` switches the API reference on; a test checks
+that Production maps no `/openapi` or `/scalar` route.
+
+The web app generates `src/lib/api.generated.ts` from it with `openapi-typescript`, and `src/lib/types.ts` builds the
+wire types from that:
+
+- `Sent<T>`: a response as the server writes it. The description marks as required only the properties without a
+  default (a request may leave those out), but a response always carries every property.
+- `Narrow<T, {...}>`: the app narrows a property to a fixed list the server checks in code (the preference choices, a
+  label's colour, an audit entry's method), or to what the server really sends (a note's `labelIds` is always a list
+  and its mood never `None`). Each override must exist on the server's type and be assignable to it.
+- `Replace<T, {...}>`: a nested object the app reads through its own type (for example `AuthStatus.user` as `User`),
+  checked on its own.
+- `Optional<T, keys>`: properties the server always sends that the app reads with a default (and test fixtures may
+  leave out); they must still exist on the server's type.
+
+Types the app builds for itself (the decrypted `Note`, `Attachment`, `Label` and `Tag`, and `ProblemDetails` with its
+extension members) stay hand-written, and checks at the end of `types.ts` keep them to the server's property names,
+keep the mood and second-factor lists equal to the server's, and check that the request bodies built from these types
+have the shape the server reads. `lib/api/serverShapes.check.ts` does the same for the request bodies and small
+answers typed inline in the API client (sign-in, registration, password change, recovery, conversion, note changes).
+A server change that renames, removes or retypes something the app uses therefore
+fails `tsc`. CI regenerates both files and fails on any difference, so they cannot go stale.
 
 ## Data
 

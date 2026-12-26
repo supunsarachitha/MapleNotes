@@ -20,6 +20,70 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
   </ItemGroup>
 
+  <!--
+    Build-time OpenAPI description: every Debug build writes docs/openapi.json from the server code (without starting a
+    server), and the web app's TypeScript wire types are generated from that file (npm run api:types in src/maple-web).
+    CI rebuilds both and fails when they differ from the committed copies. Release builds (the container image) skip it.
+  -->
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <OpenApiGenerateDocuments>true</OpenApiGenerateDocuments>
+    <OpenApiDocumentsDirectory>$(MSBuildThisFileDirectory)../../docs</OpenApiDocumentsDirectory>
+    <OpenApiGenerateDocumentsOptions>--file-name openapi</OpenApiGenerateDocumentsOptions>
+  </PropertyGroup>
+
+  <!--
+    The generator sorts the shared schemas with the machine's culture, so a machine with ICU (CI) and one without
+    (invariant globalization) order them differently. Re-sort them by ordinal name after every generation, so that the
+    committed file is the same everywhere. Only the order of whole schema blocks changes, never their text.
+  -->
+  <UsingTask TaskName="SortOpenApiSchemas" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <File ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.Linq" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var text = System.IO.File.ReadAllText(File);
+        var newline = text.Contains("\r\n") ? "\r\n" : "\n";
+        var lines = text.Split(new[] { newline }, System.StringSplitOptions.None).ToList();
+        var start = lines.IndexOf("    \"schemas\": {");
+        var end = start < 0 ? -1 : lines.FindIndex(start + 1, line => line == "    }" || line == "    },");
+        var blocks = new System.Collections.Generic.List<System.Tuple<string, System.Collections.Generic.List<string>>>();
+        for (var i = start + 1; start >= 0 && end > start && i < end; i++)
+        {
+            if (!lines[i].StartsWith("      \"") || !lines[i].EndsWith("\": {")) { blocks.Clear(); break; }
+            var close = lines.FindIndex(i + 1, line => line == "      }" || line == "      },");
+            if (close < 0 || close >= end) { blocks.Clear(); break; }
+            blocks.Add(System.Tuple.Create(lines[i].Trim(), lines.GetRange(i, close - i + 1)));
+            i = close;
+        }
+        if (blocks.Count > 1)
+        {
+            var sorted = blocks.OrderBy(block => block.Item1, System.StringComparer.Ordinal).ToList();
+            var body = new System.Collections.Generic.List<string>();
+            for (var b = 0; b < sorted.Count; b++)
+            {
+                var block = new System.Collections.Generic.List<string>(sorted[b].Item2);
+                block[block.Count - 1] = b == sorted.Count - 1 ? "      }" : "      },";
+                body.AddRange(block);
+            }
+            lines.RemoveRange(start + 1, end - start - 1);
+            lines.InsertRange(start + 1, body);
+            var result = string.Join(newline, lines);
+            if (result != text) System.IO.File.WriteAllText(File, result);
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="SortOpenApiSchemas" AfterTargets="GenerateOpenApiDocuments" Condition="'$(OpenApiGenerateDocuments)' == 'true'">
+    <SortOpenApiSchemas File="$(OpenApiDocumentsDirectory)/openapi.json" />
+  </Target>
+
   <ItemGroup>
     <InternalsVisibleTo Include="MapleNotes.Server.Tests" />
   </ItemGroup>
