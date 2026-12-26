@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { extractTags } from "../crypto/content";
 import { uuidv7 } from "../crypto/encoding";
 import { matchesSearch, openFromDevice, openMoodFromDevice, sealForDevice, sealMoodForDevice } from "./noteCrypto";
-import { isUnreachable, markUnreachable } from "./offlineReads";
+import { isUnreachable, markUnreachable, serverKnownUnreachable } from "./offlineReads";
 import type { Note, NoteKind, NoteMood, NotePage } from "./types";
 
 // Saving (docs/architecture.md, "Saving and writing offline"). On a device that keeps notes (a session started with
@@ -60,6 +60,12 @@ export interface OutboxEntry {
   switchBase?: Switches;
   /** When it was moved to the trash here (the trash lists newest first by it). */
   trashedAtUtc?: string;
+  /**
+   * For new text: every edit in it was made while the server was not known to be unreachable (no offline notice, no
+   * failure just now). Such text is sent without the version it was made to, so the last save wins, as saving online
+   * always did; text with any edit made offline keeps the conflict rule (a separate note when the note changed).
+   */
+  madeOnline?: boolean;
   /** Grows with every change of the text, so a send that raced with a new edit does not drop that edit. */
   revision: number;
   /** The order changes were made in, which is the order they are sent in. */
@@ -339,9 +345,13 @@ export async function keepEdit(seen: Note, content: string, attachmentIds: strin
     revision: 0,
     queuedAt: nextQueuedAt(),
   };
+  // An edit made offline makes the whole waiting text an offline one; a switch alone had no text to judge.
+  const online = !serverKnownUnreachable();
+  const madeOnline = online && (existing === undefined || existing.type === "switch" || existing.madeOnline === true);
   const next: OutboxEntry = {
     ...entry,
     type: entry.type === "switch" ? "update" : entry.type,
+    madeOnline,
     changedAtUtc: nowUtc(),
     attachmentIds,
     ...(await sealForDevice(seen.id, content)),

@@ -116,12 +116,14 @@ describe("writing offline", () => {
     expect(await pendingChanges()).toEqual([]);
   });
 
-  it("sends an edit with the version it was made to, and shows it in the lists until then", async () => {
+  it("sends an edit made offline with the version it was made to, and shows it in the lists until then", async () => {
     const seen = await import("./noteCrypto").then(({ decodeNote }) => decodeNote(wire("0192f3a2-0000-7abc-8def-000000000002", "Before")));
+    markUnreachable();
     const edited = await api.updateNote(seen.id, "After", [], seen);
     expect(edited).toMatchObject({ content: "After", pending: true, createdAtUtc: seen.createdAtUtc });
     expect(edited.updatedAtUtc > seen.updatedAtUtc).toBe(true);
 
+    resetReach();
     fetchMock.mockResolvedValueOnce(json({ items: [wire(seen.id, "Before")], nextCursor: null }));
     expect((await api.listNotes({ state: "feed" })).items[0]).toMatchObject({ content: "After", pending: true });
 
@@ -135,6 +137,7 @@ describe("writing offline", () => {
 
   it("saves the offline text as a separate note when the note was edited elsewhere meanwhile", async () => {
     const seen = await import("./noteCrypto").then(({ decodeNote }) => decodeNote(wire("0192f3a2-0000-7abc-8def-000000000003", "Before")));
+    markUnreachable(); // written offline
     await keepEdit(seen, "Mine, from the plane", []);
 
     fetchMock
@@ -152,6 +155,7 @@ describe("writing offline", () => {
 
   it("makes no copy when the refused edit is already on the server (its first answer was lost)", async () => {
     const seen = await import("./noteCrypto").then(({ decodeNote }) => decodeNote(wire("0192f3a2-0000-7abc-8def-000000000005", "Before")));
+    markUnreachable(); // written offline
     await keepEdit(seen, "After", []);
 
     fetchMock.mockResolvedValueOnce(json({ title: "Changed" }, 409)).mockResolvedValueOnce(json(wire(seen.id, "After", "2026-10-02T10:00:00Z")));
@@ -662,9 +666,47 @@ describe("saving never waits for the network (#245)", () => {
     fetchMock.mockResolvedValueOnce(json({ imported: true, note: wire(created.id, "One", "2026-10-02T10:00:00.7654321Z") }, 201));
     await sendPendingChanges(outboxSender);
 
-    // The lists still show the kept note (with the time it was kept) until they refresh.
+    // The lists still show the kept note (with the time it was kept) until they refresh; then the connection drops.
+    markUnreachable();
     await api.updateNote(created.id, "One and two", [], created);
     expect((await pendingChanges())[0]).toMatchObject({ type: "update", baseUpdatedAtUtc: "2026-10-02T10:00:00.7654321Z" });
+  });
+
+  it("saves an edit made online as saving online always did: the last save wins, without the version", async () => {
+    const seen = await decodeNote(wire("0192f3a2-0000-7abc-8def-000000000017", "Before"));
+    await api.updateNote(seen.id, "Mine, typed on the phone", [], seen);
+    expect((await pendingChanges())[0]).toMatchObject({ type: "update", madeOnline: true });
+
+    fetchMock.mockResolvedValueOnce(json(wire(seen.id, "Mine, typed on the phone", "2026-10-02T10:00:00Z")));
+    expect(await sendPendingChanges(outboxSender)).toMatchObject({ sent: 1, copies: 0 });
+    const sent = body(fetchMock.mock.calls[0]!);
+    expect(sent).toMatchObject({ content: "Mine, typed on the phone" });
+    expect(sent).not.toHaveProperty("expectedUpdatedAtUtc");
+  });
+
+  it("keeps the conflict rule for an edit made offline: a note changed elsewhere gets the text as a separate note", async () => {
+    const seen = await decodeNote(wire("0192f3a2-0000-7abc-8def-000000000018", "Before"));
+    markUnreachable();
+    await api.updateNote(seen.id, "Mine, from the plane", [], seen);
+    expect((await pendingChanges())[0]).toMatchObject({ madeOnline: false });
+
+    resetReach();
+    fetchMock
+      .mockResolvedValueOnce(json({ title: "This note changed since it was opened." }, 409))
+      .mockResolvedValueOnce(json(wire(seen.id, "Theirs, from the laptop", "2026-10-02T10:00:00Z")))
+      .mockResolvedValueOnce(json(wire("0192f3a2-0000-7abc-8def-000000000019", "Mine, from the plane"), 201));
+    expect(await sendPendingChanges(outboxSender)).toMatchObject({ sent: 0, copies: 1, failed: [] });
+    expect(body(fetchMock.mock.calls[0]!)).toMatchObject({ expectedUpdatedAtUtc: "2026-10-01T09:00:00.1234567Z" });
+  });
+
+  it("treats waiting text as written offline once any edit in it was made offline", async () => {
+    const seen = await decodeNote(wire("0192f3a2-0000-7abc-8def-000000000020", "Before"));
+    await api.updateNote(seen.id, "Started online", [], seen);
+    markUnreachable();
+    await api.updateNote(seen.id, "Started online, finished offline", [], seen);
+    resetReach();
+    await api.updateNote(seen.id, "Started online, finished offline, back online", [], seen);
+    expect((await pendingChanges())[0]).toMatchObject({ madeOnline: false, baseUpdatedAtUtc: "2026-10-01T09:00:00.1234567Z" });
   });
 
   it("answers a note written here before the server has it, and shows a waiting edit in a note it has", async () => {
