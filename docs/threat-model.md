@@ -327,9 +327,9 @@ decrypt later": someone stores encrypted data or traffic now and breaks it once 
 
 | Part | Algorithm | Risk | Who can fix it |
 |---|---|---|---|
-| HTTPS between the browser and the proxy | Chosen by the proxy and browser | Recorded traffic could be decrypted later: for an account that is not end-to-end, that includes note text. End-to-end content stays ciphertext. | The proxy. Cloudflare and recent Chrome, Edge and Firefox already use a hybrid post-quantum key exchange (X25519MLKEM768); Caddy and nginx can, depending on their TLS library. |
-| Passkeys | ES256 (P-256) or RS256 | A future attacker could forge a sign-in with a passkey's public key. Nothing recorded today is exposed. | Browsers and authenticators: no post-quantum passkeys exist yet. |
-| Push notifications | RFC 8291 (P-256 key agreement), VAPID (ES256) | A recorded message could be read later; it holds a note's first line at most, never end-to-end text. | Browsers and push services. |
+| HTTPS between the browser and the proxy | Chosen by the proxy and browser | Recorded traffic could be decrypted later: for an account that is not end-to-end, that includes note text. For an end-to-end account the notes stay ciphertext, but a recorded sign-in also holds the sign-in key (`authKey`, [e2ee-spec.md](e2ee-spec.md#1-password-derived-keys-every-account)). It can be used to sign in until the password changes, unless two-factor sign-in is on, and it lets the password be guessed offline. The recording also holds the data key wrapped with the password, and a password change keeps the same data key, so a password guessed this way still opens the notes after it has been changed. | The proxy. Cloudflare and recent Chrome, Edge and Firefox already use a hybrid post-quantum key exchange (X25519MLKEM768). Caddy does by default from version 2.10. nginx does by default when it runs on OpenSSL 3.5 or later, such as the official `nginx` Docker image (Debian 13); older OpenSSL versions cannot. A proxy whose configuration sets its own list (`curves` in Caddy, `ssl_ecdh_curve` in nginx) uses only that list. |
+| Passkeys | ES256 (P-256) or RS256 | A future attacker could forge a sign-in with a passkey's public key. Nothing recorded today is exposed. | Maple Notes, browsers and authenticators. ML-DSA is registered for passkeys ([RFC 9964](https://www.rfc-editor.org/rfc/rfc9964), COSE algorithms -48 to -50) and some password managers already create such passkeys, but Maple Notes accepts only ES256 and RS256 today. |
+| Push notifications | RFC 8291 (P-256 key agreement), VAPID (ES256) | Breaking P-256 alone does not open a recorded message: its key also depends on the subscription's 16-byte `auth` secret (RFC 8291), which the browser sends to Maple Notes once when it subscribes. Someone who also recorded that, or reads it from the server, could read the message later; it holds a note's first line at most, never end-to-end text. | Browsers and push services. |
 | Image and web app signatures | cosign / Sigstore (elliptic curves) | A future attacker could forge a signature on a modified image or file list. | Sigstore. |
 
 **The server's own outgoing HTTPS:** Maple Notes itself opens HTTPS connections for two things only: delivering push
@@ -337,8 +337,9 @@ notifications to the browsers' push services, and fetching linked pages for link
 container image has OpenSSL 3.5 (Ubuntu 26.04), so these connections negotiate the hybrid post-quantum key exchange
 X25519MLKEM768 with any service that offers it, and fall back to a classical one with those that do not.
 
-**What you can do now:** use end-to-end encryption, so even recorded traffic holds only ciphertext, and serve Maple
-Notes through a proxy that negotiates a post-quantum key exchange. The move of the affected parts is on the
+**What you can do now:** use end-to-end encryption, so recorded traffic holds no note text, with a strong password
+and two-factor sign-in, so a recorded sign-in is hard to guess from and cannot be replayed, and serve Maple Notes
+through a proxy that negotiates a post-quantum key exchange. The move of the affected parts is on the
 [roadmap](roadmap.md#post-quantum).
 
 ## What the server sees in end-to-end mode

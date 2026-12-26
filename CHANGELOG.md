@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of the Ubuntu 24.04 one (OpenSSL 3.0). It is the same kind of image: chiseled, non-root, with ICU and
   time-zone data. HTTPS connections the server opens itself (push delivery, link previews) can now use the hybrid
   post-quantum key exchange X25519MLKEM768 when the other side offers it. Nothing to do when upgrading.
+- **Docs:** the threat model's section on a future quantum computer now says that a recorded sign-in of an end-to-end
+  account holds the sign-in key (and lets the password be guessed offline), that ML-DSA passkeys exist, that a push
+  message also needs the subscription's `auth` secret to open, and which Caddy and nginx versions use a post-quantum
+  key exchange by default. Post-quantum passkeys are on the roadmap as an item of their own.
 
 ## [1.34.0] - 2026-12-21
 

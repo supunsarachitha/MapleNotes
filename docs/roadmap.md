@@ -68,6 +68,9 @@ From the [October 2026 security audit](security-audit-2026-10.md), where each ha
 ## Post-quantum
 
 27. Move the parts that use public-key cryptography to post-quantum algorithms as support arrives: post-quantum
-    passkeys once browsers and authenticators offer them, push encryption once browsers and push services do, and
-    post-quantum signatures for images and the web app file list once Sigstore does. Stored data is already
-    symmetric only ([threat model](threat-model.md#a-future-quantum-computer)).
+    passkeys (item 28), push encryption once browsers and push services do, and post-quantum signatures for images
+    and the web app file list once Sigstore does. Stored data is already symmetric only ([threat model](threat-model.md#a-future-quantum-computer)).
+28. Post-quantum passkeys (ML-DSA, [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)): accept them next to ES256 and
+    RS256. Some password managers already create them. This needs a runtime with OpenSSL 3.5 or later, since .NET
+    verifies ML-DSA only there (see issue #237), code that reads and checks ML-DSA keys and signatures, and browsers
+    and authenticators that offer them.
