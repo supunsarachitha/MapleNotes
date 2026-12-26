@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Docs and website: instant saving described on the website and README, the service worker's role in the architecture
+  source layout brought up to date, and `THIRD-PARTY-NOTICES.md` regenerated for the shipped package versions.
+
 ## [1.35.0] - 2026-12-26
 
 ### Changed

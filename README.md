@@ -31,7 +31,7 @@
 - **Markdown and `#tags`**, labels, reminders, moods and stickers.
 - **Attachments**: photos, video, audio and any other file, with a full-screen viewer.
 - **Encryption chosen per account**: encrypted at rest (the default) or end to end, on an encrypted database.
-- **Works offline**: reads, searches and writes without a connection, and saves when the server is back.
+- **Works offline**: reads, searches and writes without a connection; saving is instant, sent in the background.
 - **Accounts** with two-factor sign-in, passkeys, an audit log and per-account storage limits.
 - **Export and restore** as Markdown, text or JSON, also to and from Falcon Notes on Android.
 - **One small, hardened Docker container**, with signed images and a checkable web app.
