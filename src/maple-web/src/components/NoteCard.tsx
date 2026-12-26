@@ -7,6 +7,7 @@ import { formatAbsolute, formatRelative } from "../lib/format";
 import { repeatText, useReminder } from "../lib/reminders";
 import { toggleTask } from "../lib/markdownEdit";
 import { useNoteEditor } from "../lib/noteEditor";
+import { NOTE_KINDS } from "../lib/noteKinds";
 import { usePreferences, useUpdatePreferences } from "../lib/preferences";
 import { useAuthStatus } from "../lib/queries";
 import { usePatchNote } from "../lib/queries";
@@ -73,12 +74,12 @@ export function NoteCard({
   const [choosingLabels, setChoosingLabels] = useState(false);
   const [reminding, setReminding] = useState(false);
   const reminder = useReminder(note.id);
-  // Reminders are for notes and quick notes the server already has.
-  const canRemind = (note.kind === "Note" || note.kind === "Quick") && !note.pending && !note.isArchived;
+  // Reminders are for the kinds that take them (notes and quick notes) once the server has the note.
+  const canRemind = NOTE_KINDS[note.kind].reminders && !note.pending && !note.isArchived;
   const patch = usePatchNote();
   const toast = useToast();
-  const { noteTitles, quickNoteTitles, quickNotes, linkPreviews, archive, doubleTapToEdit, labels, dailyNotes, dailyNoteTemplate, moodTracker } =
-    usePreferences();
+  const preferences = usePreferences();
+  const { noteTitles, quickNotes, linkPreviews, archive, doubleTapToEdit, labels, dailyNotes, dailyNoteTemplate, moodTracker } = preferences;
   const updatePreferences = useUpdatePreferences();
   const isTemplate = note.id === dailyNoteTemplate;
   // A daily note cannot be the template of the others, and a note kept only on this device has no ID on the server yet.
@@ -115,7 +116,7 @@ export function NoteCard({
 
   if (editing) {
     // Timeline notes get the title field, and quick notes when titles are on for them; todo lists are edited as they are.
-    const allowTitle = note.kind === "Note" || (note.kind === "Quick" && quickNoteTitles);
+    const allowTitle = NOTE_KINDS[note.kind].title(preferences);
     return <Composer note={{ ...note, content }} onDone={() => setEditing(false)} allowTitle={allowTitle} stampTime={stampTime} autoFocus />;
   }
 
@@ -140,9 +141,9 @@ export function NoteCard({
             </span>
           )}
           {moodTracker && note.mood && <MoodBadge mood={note.mood} />}
-          {showKind && note.kind !== "Note" && (
+          {showKind && NOTE_KINDS[note.kind].badge && (
             <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-              {note.kind === "Todo" ? "Todo list" : "Quick note"}
+              {NOTE_KINDS[note.kind].name}
             </span>
           )}
           {note.pending && (

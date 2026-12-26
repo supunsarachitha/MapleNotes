@@ -33,12 +33,12 @@ public static class NoteMoods
     public static readonly IReadOnlyList<NoteMood> All = [NoteMood.Awful, NoteMood.Bad, NoteMood.Okay, NoteMood.Good, NoteMood.Great];
 
     /// <summary>
-    /// Whether a note of this kind can have a mood: timeline notes and quick notes, which are written like a diary. A
-    /// todo list and a habit cannot.
+    /// Whether a note of this kind can have a mood (<see cref="NoteKindInfo.CanHaveMood"/>): timeline notes and quick
+    /// notes, which are written like a diary. A todo list, a habit and a budget cannot.
     /// </summary>
     /// <param name="kind">The kind.</param>
     /// <returns>Whether it can.</returns>
-    public static bool Allowed(NoteKind kind) => kind is NoteKind.Note or NoteKind.Quick;
+    public static bool Allowed(NoteKind kind) => NoteKinds.Of(kind).CanHaveMood;
 
     /// <summary>The mood as exports write it: <c>awful</c>, <c>bad</c>, <c>okay</c>, <c>good</c> or <c>great</c>.</summary>
     /// <param name="mood">The mood.</param>

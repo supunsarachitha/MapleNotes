@@ -44,13 +44,13 @@ flowchart LR
 | Path | Contents |
 |---|---|
 | `src/MapleNotes.Server/Program.cs` | Entry point: command-line modes, middleware pipeline, service registration. |
-| `src/MapleNotes.Server/Domain/` | Entities: `User` (with `UserPreferences`), `Session`, `KnownDevice`, `Passkey`, `Note` (with `NoteKind` and `NoteMood`), `Attachment`, `Tag`, `Label`, `NoteReminder`, `PushSubscription`, `AuditEntry`, `InstanceSetting`. |
+| `src/MapleNotes.Server/Domain/` | Entities: `User` (with `UserPreferences`), `Session`, `KnownDevice`, `Passkey`, `Note` (with `NoteKind` and `NoteMood`; the note-kind registry `NoteKinds` says what each kind needs, see [Adding a note kind](#adding-a-note-kind)), `Attachment`, `Tag`, `Label`, `NoteReminder`, `PushSubscription`, `AuditEntry`, `InstanceSetting`. |
 | `src/MapleNotes.Server/Features/` | One folder per feature: `Auth`, `Passkeys`, `Admin`, `Audit` (the hash-chained audit log), `Notes` (including daily notes, restoring and the trash), `Labels`, `Attachments`, `Encryption`, `EndToEnd` (key material, recovery, browser conversion), `Export`, `Preferences`, `Storage` (usage and limits), `Reminders`, `Push` (Web Push subscriptions and sending), `LinkPreviews` and `Branding`. Each has its controller, request/response records and service. |
 | `src/MapleNotes.Server/Features/Notes/` | `NoteService` is one partial class split by area: `NoteService.cs` (constructor, limits), `.Reading.cs` (lists, search, single notes, versions, daily notes, calendar), `.Writing.cs` (create, restore, edit, pin/archive/move/label/trash), `.Trash.cs` (permanent deletion and trash retention), `.Tags.cs` (the tag list and a note's tags) and `.Content.cs` (API mapping, decryption and encryption, validation, moods, attachments). |
 | `src/MapleNotes.Server/Infrastructure/` | Cross-cutting code: `Configuration`, `Crypto`, `Persistence` (EF Core, migrations, backups), `Storage` (attachment files), `Hosting`, `Web` (auth, antiforgery, security headers, rate limits). |
 | `src/maple-web/` | React + TypeScript + Vite + Tailwind CSS single-page app. |
 | `src/maple-web/src/crypto/` | Browser cryptography: Argon2id in a Web Worker, HKDF, envelopes, the attachment format, recovery keys, key storage, and the shared test vectors. |
-| `src/maple-web/src/lib/` | Wire types (`types.ts`, built from `api.generated.ts`, which is generated from `docs/openapi.json`; see below), API client (`api.ts`, the entry point that every importer and test uses, joining one module per area in `lib/api/`: `request.ts` for the antiforgery token and `request()`, `saving.ts` for saves with a deadline and the outbox fallback, `notes.ts`, `auth.ts`, `account.ts`, `reminders.ts`, `admin.ts` and `attachments.ts`), sign-in (`auth.ts`), end-to-end session (`e2ee.ts`), encryption at the API boundary (`noteCrypto.ts`), browser conversion (`conversion.ts`), habits (`habits.ts`: a habit's text, streaks and chart periods), the `yyyy-MM-dd` day keys that habits and budgets share (`dayKeys.ts`), budgets (`budgets.ts`: a project's text, the forecast and money formatting), the save queue that todo lists, habits and checkboxes ticked in notes share (`noteEditor.ts`), the side menu's items and order (`menu.ts`), the Settings search index and matcher (`settingsSearch.ts`: each setting's section, name, other words and the id of its element on the page, which a test checks against every section), label colours (`labels.ts`), tag suggestions (`tagSuggest.ts`, `caret.ts`), and loading only what is near the screen (`viewport.ts`). |
+| `src/maple-web/src/lib/` | Wire types (`types.ts`, built from `api.generated.ts`, which is generated from `docs/openapi.json`; see below), API client (`api.ts`, the entry point that every importer and test uses, joining one module per area in `lib/api/`: `request.ts` for the antiforgery token and `request()`, `saving.ts` for saves with a deadline and the outbox fallback, `notes.ts`, `auth.ts`, `account.ts`, `reminders.ts`, `admin.ts` and `attachments.ts`), sign-in (`auth.ts`), end-to-end session (`e2ee.ts`), encryption at the API boundary (`noteCrypto.ts`), browser conversion (`conversion.ts`), habits (`habits.ts`: a habit's text, streaks and chart periods), the `yyyy-MM-dd` day keys that habits and budgets share (`dayKeys.ts`), budgets (`budgets.ts`: a project's text, the forecast and money formatting), the save queue that todo lists, habits and checkboxes ticked in notes share (`noteEditor.ts`), the note-kind registry (`noteKinds.ts`: each kind's name, export folder, page, menu item, feature switch and rules; see [Adding a note kind](#adding-a-note-kind)) and the kinds the user has turned on (`kinds.ts`), the side menu's items and order (`menu.ts`), the Settings search index and matcher (`settingsSearch.ts`: each setting's section, name, other words and the id of its element on the page, which a test checks against every section), label colours (`labels.ts`), tag suggestions (`tagSuggest.ts`, `caret.ts`), and loading only what is near the screen (`viewport.ts`). |
 | `src/maple-web/src/sw/` | The service worker (`/sw.js`, built separately by `vite.sw.config.ts`): keeps the app and recently read notes for offline reading, decrypts end-to-end media and streams browser exports. |
 | `src/maple-web/src/export/` | The browser export, a port of the server's, with the shared export vectors. |
 | `src/maple-web/src/import/` | Restoring: a ZIP reader, the parser for every export format and for single files, and the runner that restores notes through the API. |
@@ -126,6 +126,47 @@ fails `tsc`. CI regenerates both files and fails on any difference, so they cann
 
 All IDs are UUID version 7, so they sort by creation time. Every query that touches notes, tags or attachments filters
 by the signed-in owner; requests for another user's items return 404, never 403, so their existence is not revealed.
+
+### Adding a note kind
+
+A note's kind (`Domain/NoteKind.cs`, stored as its name) decides where the app shows it. Everything else a kind needs
+is declared in one registry per side, and the code that used to switch on kinds reads from it:
+
+- **Server:** `Domain/NoteKinds.cs`. Each `NoteKindInfo` gives the kind's plural name (for messages), export folder,
+  side-menu item, feature switch (a `UserPreferences` property name), and its rules: a fixed shape (never changes
+  kind), counted in tag, label and calendar counts when none are named, can be a daily note, can have a mood, can have
+  a reminder, hidden by labels that hide their notes. `NoteService` (listing, counts, daily notes, kind changes),
+  `NoteMoods.Allowed`, `ReminderService` and `NoteExporter` read it, and the kind error messages are built from it.
+  `NoteKindRegistryTests` fails when an enum value has no entry, and checks that each menu item is one of
+  `UserPreferences.MenuItems` and each feature switch is a boolean preference.
+- **Web:** `src/maple-web/src/lib/noteKinds.ts`. `NOTE_KINDS` gives each kind's name (the trash and card badges),
+  whether cards show it as a badge, export folder, side-menu item, address, feature switch, whether it is listed
+  among notes and counted by default, whether it takes moods, stickers and reminders, whether labels hide it, when the
+  editor shows a title, and its Help section. It is checked with `satisfies Record<NoteKind, NoteKindInfo>`, and
+  `NoteKind` is generated from the server's enum, so a kind added on the server fails `tsc` until it is registered.
+  The side menu, Home's shortcut chips, the trash, the export, the restore parser, the offline copy's counts and
+  filters, Settings search, moods and stickers all read it. `lib/noteKinds.test.ts` checks the entries against the
+  menu, the preferences and Help.
+
+To add a kind, change these places (the compiler or a test points at each one you miss):
+
+1. `Domain/NoteKind.cs`: the new value (never renumber or rename one: the database stores the names).
+2. `Domain/NoteKinds.cs`: its `NoteKindInfo`. If it has a page that can be turned off, add the boolean to
+   `UserPreferences` and the menu item to `UserPreferences.MenuItems` (preferences are one JSON column, so no
+   migration).
+3. `dotnet build` and `npm run api:types`, then commit `docs/openapi.json` and `src/lib/api.generated.ts` (CI checks
+   both).
+4. `lib/noteKinds.ts`: its `NOTE_KINDS` entry; `lib/preferences.ts`: the new switch's default.
+5. The tables `tsc` then asks for, each keyed by kind: `KIND_MENU` in `lib/menu.ts` (menu label and icon),
+   `TRASH_SUMMARY` in `pages/TrashPage.tsx` (null shows the note's text) and `HOME_SHORTCUTS` in
+   `components/HomeHeader.tsx` (null for no chip).
+6. The kind's own page and its route in `App.tsx`, and its Help section in `help/guide.ts` (the id the registry
+   names).
+
+Left as code on purpose, because it is not a per-kind table: `Note` as the default kind (request defaults, the restore
+parser's fallback, exports leaving out the `Kind:` line for timeline notes); the card menu's **Move to Home** and
+**Move to quick notes**, which only move between those two kinds; the routes in `App.tsx` (the pages load lazily, so
+the registry cannot hold them); and each kind's own page, queries and Settings section.
 
 ### Feed pagination
 

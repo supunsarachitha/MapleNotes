@@ -146,15 +146,18 @@ export interface Attachment {
 /** An attachment as the API returns it: end-to-end files carry `encryptedMetadata` instead of a name and type. */
 export type AttachmentWire = Optional<Sent<Schemas["AttachmentResponse"]>, "encryptedMetadata" | "isSticker">;
 
-/** Where a note belongs: the Home timeline, the Todo tab, the Quick notes tab or the Habits page. */
+/**
+ * Where a note belongs: the Home timeline, the Todo tab, the Quick notes tab, the Habits page or the Budgets page. What
+ * each kind needs is registered in lib/noteKinds.ts.
+ */
 export type NoteKind = Schemas["NoteKind"];
 
 /** How the writer felt, from awful to great; only timeline notes and quick notes have one. */
 export const NOTE_MOODS = ["Awful", "Bad", "Okay", "Good", "Great"] as const;
 export type NoteMood = (typeof NOTE_MOODS)[number];
 
-/** Whether notes of this kind can have a mood (the server keeps none for todo lists and habits). */
-export const moodAllowed = (kind: NoteKind) => kind === "Note" || kind === "Quick";
+/** Whether notes of this kind can have a mood: `mood` in the note-kind registry (lib/noteKinds.ts). */
+export { moodAllowed } from "./noteKinds";
 
 /** A mood as an export or a decrypted envelope writes it, in any case; null for none or anything else. */
 export function parseMood(value: unknown): NoteMood | null {

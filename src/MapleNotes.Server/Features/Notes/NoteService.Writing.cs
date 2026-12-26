@@ -32,7 +32,7 @@ public sealed partial class NoteService
         ValidateKinds([request.Kind]);
         if (request.DailyDate is { } day)
         {
-            if (request.Kind != NoteKind.Note)
+            if (!NoteKinds.Of(request.Kind).CanBeDaily)
             {
                 throw new ApiValidationException("dailyDate", "Only timeline notes can be daily notes.");
             }
@@ -229,7 +229,7 @@ public sealed partial class NoteService
         note.ArchivedAtUtc = request.IsArchived ? updated : null;
         note.CreatedAtUtc = created;
         note.UpdatedAtUtc = updated;
-        if (request.DailyDate is { } day && request.Kind == NoteKind.Note
+        if (request.DailyDate is { } day && NoteKinds.Of(request.Kind).CanBeDaily
             && !await db.Notes.AnyAsync(n => n.UserId == userId && n.DailyDate == day, cancellationToken))
         {
             note.DailyDate = day;
@@ -352,8 +352,7 @@ public sealed partial class NoteService
         // another kind.
         if (request.Kind is { } moveTo && moveTo != note.Kind && (IsFixedKind(moveTo) || IsFixedKind(note.Kind)))
         {
-            throw new ApiValidationException(
-                "kind", "Habits and budgets cannot become other kinds of notes, and notes cannot become habits or budgets.");
+            throw new ApiValidationException("kind", NoteKinds.FixedShapeMessage);
         }
 
         if (request.IsPinned is { } pinned)
@@ -377,7 +376,7 @@ public sealed partial class NoteService
         }
 
         note.Kind = request.Kind ?? note.Kind;
-        if (note.Kind != NoteKind.Note || note.TrashedAtUtc is not null)
+        if (!NoteKinds.Of(note.Kind).CanBeDaily || note.TrashedAtUtc is not null)
         {
             // A daily note moved out of the timeline, or to the trash, no longer holds its day, so the day can have a
             // new one; restored, it is an ordinary note.

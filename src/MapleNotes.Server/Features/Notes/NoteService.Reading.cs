@@ -231,8 +231,9 @@ public sealed partial class NoteService
 
         if (filter.HideLabelled)
         {
-            // Only timeline notes and quick notes: todo lists and habits keep their own tabs.
-            notes = notes.Where(n => (n.Kind != NoteKind.Note && n.Kind != NoteKind.Quick) || !n.Labels.Any(l => l.HideNotes));
+            // Only timeline notes and quick notes (NoteKindInfo.HiddenByLabels): todo lists and habits keep their own tabs.
+            var hidden = NoteKinds.HiddenByLabels;
+            notes = notes.Where(n => !hidden.Contains(n.Kind) || !n.Labels.Any(l => l.HideNotes));
         }
 
         if (state == NoteState.Trash)
@@ -307,7 +308,7 @@ public sealed partial class NoteService
 
         if (!kinds.All(Enum.IsDefined))
         {
-            throw new ApiValidationException("kind", "The kind must be Note, Todo, Quick, Habit or Budget.");
+            throw new ApiValidationException("kind", NoteKinds.UnknownKindMessage);
         }
 
         return kinds.Distinct().ToArray();
@@ -315,16 +316,22 @@ public sealed partial class NoteService
 
     /// <summary>
     /// Narrows notes to the kinds a count asks for (tag, label and calendar counts): the given kinds, or every kind
-    /// except habits and budgets when none are given.
+    /// counted by default (<see cref="NoteKindInfo.CountedByDefault"/>: all but habits and budgets) when none are given.
     /// </summary>
     /// <param name="notes">The notes to narrow.</param>
     /// <param name="kinds">The requested kinds, possibly null or empty.</param>
     /// <returns>The narrowed query.</returns>
     /// <exception cref="ApiValidationException">A value is not a <see cref="NoteKind"/>.</exception>
-    internal static IQueryable<Note> CountedKinds(IQueryable<Note> notes, NoteKind[]? kinds) =>
-        ValidateKinds(kinds) is { } wanted
-            ? notes.Where(n => wanted.Contains(n.Kind))
-            : notes.Where(n => n.Kind != NoteKind.Habit && n.Kind != NoteKind.Budget);
+    internal static IQueryable<Note> CountedKinds(IQueryable<Note> notes, NoteKind[]? kinds)
+    {
+        if (ValidateKinds(kinds) is { } wanted)
+        {
+            return notes.Where(n => wanted.Contains(n.Kind));
+        }
+
+        var leftOut = NoteKinds.NotCountedByDefault;
+        return notes.Where(n => !leftOut.Contains(n.Kind));
+    }
 
     /// <summary>
     /// A list filter: a tag name (plain-text notes) and blind tokens (end-to-end notes), matched with OR, an optional

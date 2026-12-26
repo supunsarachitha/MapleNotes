@@ -1,12 +1,17 @@
 import { Archive, Bell, CalendarCheck, CircleHelp, Hash, Home, ListTodo, Wallet, Zap, type LucideIcon } from "lucide-react";
-import type { Preferences } from "./types";
+import { ALL_KINDS, KIND_MENU_ITEMS, NOTE_KINDS, kindTurnedOn, type KindMenuItem, type KindSwitch } from "./noteKinds";
+import type { NoteKind, Preferences } from "./types";
+
+/** The side-menu items that are not a kind of note's page. */
+const OTHER_ITEMS = ["reminders", "tags", "archive", "help"] as const;
+export type MenuItemId = KindMenuItem | (typeof OTHER_ITEMS)[number];
 
 /**
- * The side menu's items in their default order (the server knows the same names). Settings is not one: it is the gear
- * in the top bar, and saved orders that still list it simply skip it.
+ * The side menu's items in their default order (the server knows the same names): each kind's page in the order of
+ * lib/noteKinds.ts, then the rest. Settings is not one: it is the gear in the top bar, and saved orders that still
+ * list it simply skip it.
  */
-export const MENU_ITEMS = ["home", "todo", "quick", "habits", "budgets", "reminders", "tags", "archive", "help"] as const;
-export type MenuItemId = (typeof MENU_ITEMS)[number];
+export const MENU_ITEMS: readonly MenuItemId[] = [...KIND_MENU_ITEMS, ...OTHER_ITEMS];
 
 export interface MenuItemInfo {
   label: string;
@@ -17,15 +22,27 @@ export interface MenuItemInfo {
   /** The feature switch that hides it, if any. */
   feature?: string;
   /** The preference the item's eye in Settings → Side menu turns on and off; items without one always show. */
-  toggle?: "todoLists" | "quickNotes" | "habitTracker" | "budgets" | "tags" | "archive" | "helpMenu";
+  toggle?: KindSwitch;
+}
+
+/** Each kind's page in the menu. Its id, address and feature switch come from the note-kind registry (lib/noteKinds.ts). */
+const KIND_MENU: Record<NoteKind, Pick<MenuItemInfo, "label" | "icon" | "feature">> = {
+  Note: { label: "Home", icon: Home },
+  Todo: { label: "Todo", icon: ListTodo, feature: "Todo lists" },
+  Quick: { label: "Quick notes", icon: Zap, feature: "Quick notes" },
+  Habit: { label: "Habits", icon: CalendarCheck, feature: "Habit tracker" },
+  Budget: { label: "Budgets", icon: Wallet, feature: "Budgets" },
+};
+
+function kindItem(kind: NoteKind): MenuItemInfo {
+  const { href, featureSwitch } = NOTE_KINDS[kind];
+  const { label, icon, feature } = KIND_MENU[kind];
+  const shown = (preferences: Preferences) => kindTurnedOn(kind, preferences);
+  return featureSwitch === null ? { label, href, icon, shown } : { label, href, icon, shown, feature, toggle: featureSwitch };
 }
 
 export const MENU_INFO: Record<MenuItemId, MenuItemInfo> = {
-  home: { label: "Home", href: "/", icon: Home, shown: () => true },
-  todo: { label: "Todo", href: "/todo", icon: ListTodo, shown: (p) => p.todoLists, feature: "Todo lists", toggle: "todoLists" },
-  quick: { label: "Quick notes", href: "/quick", icon: Zap, shown: (p) => p.quickNotes, feature: "Quick notes", toggle: "quickNotes" },
-  habits: { label: "Habits", href: "/habits", icon: CalendarCheck, shown: (p) => p.habitTracker, feature: "Habit tracker", toggle: "habitTracker" },
-  budgets: { label: "Budgets", href: "/budgets", icon: Wallet, shown: (p) => p.budgets, feature: "Budgets", toggle: "budgets" },
+  ...(Object.fromEntries(ALL_KINDS.map((kind) => [NOTE_KINDS[kind].menu, kindItem(kind)])) as Record<KindMenuItem, MenuItemInfo>),
   reminders: { label: "Reminders", href: "/reminders", icon: Bell, shown: () => true },
   tags: { label: "Tags", href: "/tags", icon: Hash, shown: (p) => p.tags, feature: "Tags page", toggle: "tags" },
   archive: { label: "Archive", href: "/archive", icon: Archive, shown: (p) => p.archive, feature: "Archive", toggle: "archive" },
