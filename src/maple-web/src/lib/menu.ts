@@ -22,7 +22,7 @@ export interface MenuItemInfo {
   /** The feature switch that hides it, if any. */
   feature?: string;
   /** The preference the item's eye in Settings → Side menu turns on and off; items without one always show. */
-  toggle?: KindSwitch | "tags" | "archive" | "helpMenu";
+  toggle?: KindSwitch;
 }
 
 /** Each kind's page in the menu. Its id, address and feature switch come from the note-kind registry (lib/noteKinds.ts). */

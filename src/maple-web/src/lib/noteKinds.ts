@@ -6,8 +6,8 @@ import type { NoteKind, Preferences } from "./types";
 // Domain/NoteKinds.cs. Plain data only, since lib/types.ts, the export and import code and the offline copy import
 // it: no React or icons (the side menu's labels and icons are in lib/menu.ts, keyed by `menu`).
 
-/** The account preferences that turn a kind's page on and off (Settings → Side menu). */
-export type KindSwitch = "todoLists" | "quickNotes" | "habitTracker" | "budgets";
+/** An on/off account preference, such as the ones that turn a kind's page on and off (Settings → Side menu). */
+export type KindSwitch = { [K in keyof Preferences]-?: Preferences[K] extends boolean ? K : never }[keyof Preferences];
 
 export interface NoteKindInfo {
   /** What a note of this kind is called on its own: the badge in the trash and on cards in mixed lists. */
