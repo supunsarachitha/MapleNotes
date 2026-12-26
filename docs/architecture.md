@@ -80,7 +80,9 @@ request and response records and their XML comments (`Microsoft.Extensions.ApiDe
 process; `BuildTimeOpenApi` notices that, gives it a throwaway key and data folder and removes the hosted services, so
 nothing starts. `OpenApiDescription` makes the file say what the API really sends: enums as their names (as the
 controllers' `JsonStringEnumConverter` writes them), numbers only as numbers, no body for 202 and 204 responses, files
-as binary, and no build-machine details. These transformers change only the description, never a request or response.
+as binary, and no build-machine details. The generator sorts the shared schemas with the machine's culture, so the
+project re-sorts them by ordinal name after each generation (`SortOpenApiSchemas` in the project file) and the file is
+the same with or without ICU. These transformers change only the description, never a request or response.
 No instance serves the description unless Development or `MAPLE_API_DOCS` switches the API reference on; a test checks
 that Production maps no `/openapi` or `/scalar` route.
 
