@@ -98,7 +98,9 @@ internal static class WebServiceCollectionExtensions
         services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
         services.AddSingleton<CredentialVerifier>();
 
-        services.AddOpenApi();
+        // A lambda, not a method group: the XML-comment generator only hooks AddOpenApi calls written this way.
+        services.AddOpenApi(options => OpenApiDescription.Configure(options));
+        services.ConfigureHttpJsonOptions(OpenApiDescription.ConfigureJson);
 
         services.AddRateLimiter(_ => { });
         services.AddOptions<RateLimiterOptions>().Configure<MapleOptions>((limiter, options) =>

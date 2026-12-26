@@ -1,0 +1,11 @@
+{
+  "name": "maple-web-api-types",
+  "private": true,
+  "description": "Build-time generator of src/lib/api.generated.ts from docs/openapi.json. Kept apart from the web app's packages because openapi-typescript needs the TypeScript 5 compiler API, which the app's TypeScript 7 does not have.",
+  "license": "SEE LICENSE IN ../../../../LICENSE",
+  "type": "module",
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

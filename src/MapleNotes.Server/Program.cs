@@ -42,6 +42,14 @@ builder.Services.AddMapleInfrastructure();
 builder.Services.AddMapleWeb();
 builder.Services.AddMapleFeatures();
 
+if (BuildTimeOpenApi.IsGenerating)
+{
+    // Debug builds write docs/openapi.json by loading this program in a build tool that only reads its endpoints (see
+    // docs/development.md). Give it a throwaway key and data folder and start no background work, so that a build needs
+    // no configuration and never touches real data.
+    BuildTimeOpenApi.Configure(builder);
+}
+
 var app = builder.Build();
 
 if (args is ["backup"])
