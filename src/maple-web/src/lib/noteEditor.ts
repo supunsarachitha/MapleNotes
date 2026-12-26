@@ -42,7 +42,9 @@ export function useNoteEditor<T>(
       .then(() => api.updateNote(note.id, content, attachmentIds, note))
       .then(
         (saved) => {
-          lastSaved.current = { at: Date.parse(saved.updatedAtUtc), content: saved.content };
+          // Kept on this device (not sent yet), the note carries the time it was kept, not a server version: the
+          // server's answer for it must still replace the value, so only the text is remembered then.
+          lastSaved.current = { at: saved.pending ? lastSaved.current.at : Date.parse(saved.updatedAtUtc), content: saved.content };
         },
         (error: unknown) => onError(error),
       )

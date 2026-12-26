@@ -30,7 +30,10 @@ export async function copyFirst<T, D = T>(
   toData: (value: T) => D = (value) => value as unknown as D,
 ): Promise<T> {
   const { client, queryKey } = context;
-  if (client.getQueryData(queryKey) !== undefined) return server(); // a refresh: what is shown stays until it is done
+  // A refresh: what is shown stays until it is done; unless this device has just kept a change (lib/api/saving.ts),
+  // which the copy, with the changes kept here, already shows, while the server may take its time to answer.
+  const shown = client.getQueryData(queryKey) !== undefined;
+  if (shown && !keptRecently()) return server();
 
   let answered = false;
   const answer = server(); // asked first: the copy never delays it
@@ -40,8 +43,10 @@ export async function copyFirst<T, D = T>(
       (value) => {
         if (value === undefined || answered) return;
         const state = client.getQueryState(queryKey);
-        // Only while this fetch is still running and nothing is shown (another fetch may have answered meanwhile).
-        if (!state || state.data !== undefined || state.fetchStatus === "idle") return;
+        // Only while this fetch is still running and nothing is shown (another fetch may have answered meanwhile),
+        // or, after a change kept here, what was shown before this fetch (never a list scrolled past its first page).
+        if (!state || state.fetchStatus === "idle") return;
+        if (state.data !== undefined && (!shown || morePages(state.data))) return;
         // Marked as old (updatedAt 1), so the query asks again on the next occasion if the server's answer fails.
         client.setQueryData(queryKey, toData(value), { updatedAt: 1 });
       },
@@ -52,6 +57,26 @@ export async function copyFirst<T, D = T>(
   } finally {
     answered = true;
   }
+}
+
+/** Whether a list shows more than its first page, which an answer of the first page alone must not replace. */
+function morePages(data: unknown): boolean {
+  const pages = (data as { pages?: unknown[] } | null)?.pages;
+  return Array.isArray(pages) && pages.length > 1;
+}
+
+let keptAt = Number.NEGATIVE_INFINITY;
+/** How long after a change was kept on this device refreshes show the copy's answer at once. */
+export const KEPT_FRESH_MS = 2_000;
+
+/** A save was kept on this device (lib/api/saving.ts): the next refreshes show the copy's answer at once. */
+export function noteKeptChange(): void {
+  keptAt = Date.now();
+}
+
+/** Whether a change was kept on this device within KEPT_FRESH_MS. */
+export function keptRecently(): boolean {
+  return Date.now() - keptAt < KEPT_FRESH_MS;
 }
 
 /** The data of an infinite list whose only page is `page`, loaded from the start. */

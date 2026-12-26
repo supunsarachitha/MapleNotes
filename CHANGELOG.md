@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Saving is instant on a device where you stay signed in: every change (new notes, edits, ticked items, habit marks,
+  budgets, pinning, archiving, the trash) is kept on the device at once and sent to the server in the background, in
+  the order made, showing "Not saved yet" until the server has it (usually under a second online). The screen no longer
+  waits up to 5 seconds for the server on a slow or hanging network. Edits made online still work as before (the last
+  save wins); edits made offline still become a separate note when the note changed elsewhere. Sessions without "Keep
+  me signed in" save straight to the server, as before.
+- The service worker no longer keeps its own copy of recently read note lists; offline reading comes only from the
+  copy of every note kept on the device. Updating deletes the old copies. Without that copy (switched off in Settings,
+  or still downloading), and for the archive and the trash, notes now need a connection.
+
 - Internal: large source files split into smaller modules; no change in behaviour.
 - Internal: the web app's API types are generated from the server's OpenAPI description, which every Debug build
   writes to `docs/openapi.json`; CI fails when either is out of date. No change in behaviour, and instances still do

@@ -279,11 +279,12 @@ Attachment URLs in API responses carry the stored version (`?v={revision}`): cip
 change of mode replaces the stored bytes behind the same ID, so a changed file always gets a new URL. The media
 service worker uses the URL from the info, and the conversion bypasses the cache.
 
-**Media service worker:** every account registers `/sw.js`, which also keeps recently read API responses for offline
-reading, as the server sent them, so end-to-end content stays encrypted there
-([architecture.md](architecture.md#offline-reading)). Notes written or edited offline wait in IndexedDB encrypted the
+**Media service worker:** every account registers `/sw.js`, which also keeps what starting the app offline needs (the
+sign-in status, the encryption status, the password settings and the wrapped key), as the server sent them
+([architecture.md](architecture.md#offline-reading)); the notes themselves are kept by the page, as the server sent them,
+so end-to-end content stays encrypted there. Every change waits in IndexedDB until the server has it, encrypted the
 same way, as a note envelope (§2) for the note's ID, whenever the browser holds the end-to-end key
-([architecture.md](architecture.md#writing-offline)). For end-to-end files it answers requests for
+([architecture.md](architecture.md#saving-every-change-kept-on-the-device-first)). For end-to-end files it answers requests for
 `/e2ee/attachments/{id}`:
 
 1. It fetches the info and the 42-byte header (`Range: bytes=0-41`), decrypts the metadata, and remembers both for

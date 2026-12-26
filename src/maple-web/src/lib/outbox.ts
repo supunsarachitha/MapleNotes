@@ -2,12 +2,13 @@ import { useSyncExternalStore } from "react";
 import { extractTags } from "../crypto/content";
 import { uuidv7 } from "../crypto/encoding";
 import { matchesSearch, openFromDevice, openMoodFromDevice, sealForDevice, sealMoodForDevice } from "./noteCrypto";
-import { isUnreachable } from "./offlineReads";
+import { isUnreachable, markUnreachable, serverKnownUnreachable } from "./offlineReads";
 import type { Note, NoteKind, NoteMood, NotePage } from "./types";
 
-// Writing offline (docs/architecture.md, "Writing offline"). When a new note or an edit cannot reach the server, and
-// this device keeps notes for offline reading (a session started with "keep me signed in"), the change is kept here,
-// in IndexedDB, and sent once the server answers again. Until then the note lists show it, marked as not saved yet.
+// Saving (docs/architecture.md, "Saving and writing offline"). On a device that keeps notes (a session started with
+// "keep me signed in"), every change is kept here first, in IndexedDB, and sent in the background, in the order the
+// changes were made: at once when the server answers, otherwise once it does again. Until the server has it, the note
+// lists show the change, marked as not saved yet.
 //
 // One entry per note: a note written offline ("create"), or new text for a note the server has ("update"), with the
 // note's version as the server last sent it. Further edits replace the entry's text. An update is sent with that
@@ -59,6 +60,12 @@ export interface OutboxEntry {
   switchBase?: Switches;
   /** When it was moved to the trash here (the trash lists newest first by it). */
   trashedAtUtc?: string;
+  /**
+   * For new text: every edit in it was made while the server was not known to be unreachable (no offline notice, no
+   * failure just now). Such text is sent without the version it was made to, so the last save wins, as saving online
+   * always did; text with any edit made offline keeps the conflict rule (a separate note when the note changed).
+   */
+  madeOnline?: boolean;
   /** Grows with every change of the text, so a send that raced with a new edit does not drop that edit. */
   revision: number;
   /** The order changes were made in, which is the order they are sent in. */
@@ -115,6 +122,20 @@ interface Owner {
 
 let owner: Owner | null = null;
 let pendingCount = 0;
+/**
+ * The version (`updatedAtUtc`) the server gave each note this device last sent text for. An edit made right after,
+ * before the lists show the server's answer, is made to that version, not to the time it was kept here.
+ */
+const confirmed = new Map<string, string>();
+
+/** The version of the note an edit made to `seen` is made to: the newer of what was shown and what was sent from here. */
+function baseVersion(seen: Note): string {
+  const sent = confirmed.get(seen.id);
+  if (!sent) return seen.updatedAtUtc;
+  // A note shown with a change kept here carries the time of that change, not a version of the server's.
+  if (seen.pending) return sent;
+  return Date.parse(sent) > Date.parse(seen.updatedAtUtc) ? sent : seen.updatedAtUtc;
+}
 const listeners = new Set<() => void>();
 
 function changed(): void {
@@ -193,6 +214,7 @@ async function deleteEntry(noteId: string): Promise<void> {
 export function setOutboxOwner(next: Owner | null): void {
   const previous = owner;
   owner = next;
+  if (previous?.userId !== next?.userId) confirmed.clear();
   if (!next || (previous?.userId === next.userId && previous.keepsNotes === next.keepsNotes)) return;
   void withStore<OutboxEntry[]>("readonly", (store) => store.getAll())
     .then(async (all) => {
@@ -204,6 +226,7 @@ export function setOutboxOwner(next: Owner | null): void {
 
 /** Deletes every change kept on this device (signing out, deleting the account or all of its content). */
 export async function forgetPendingChanges(): Promise<void> {
+  confirmed.clear();
   await withStore("readwrite", (store) => store.clear()).catch(() => undefined);
   await refreshCount();
 }
@@ -268,18 +291,15 @@ async function shown(entry: OutboxEntry, base?: Note): Promise<Note | null> {
   return kept === null ? null : asNote(entry, kept.content, base, kept.mood);
 }
 
-/**
- * Keeps a new note written offline. It keeps its ID on the server: the one it was already sent with (`sent.id`, when
- * that send got no answer and may have reached the server), or a new one.
- */
+/** Keeps a new note, to be sent in the background with its own ID (`id`, chosen by the caller, or a new one). */
 export async function keepNewNote(
   content: string,
   attachmentIds: string[],
   options: { isPinned?: boolean; kind?: NoteKind; dailyDate?: string; mood?: NoteMood | null; labelIds?: string[] },
-  sent?: { id: string },
+  id?: string,
 ): Promise<Note> {
   if (!owner) throw new Error("Not signed in.");
-  const noteId = sent?.id ?? uuidv7();
+  const noteId = id ?? uuidv7();
   const now = nowUtc();
   const entry: OutboxEntry = {
     noteId,
@@ -295,7 +315,6 @@ export async function keepNewNote(
     ...(options.labelIds && options.labelIds.length > 0 ? { labelIds: options.labelIds } : {}),
     ...(await sealForDevice(noteId, content)),
     ...(await sealMoodForDevice(noteId, options.mood ?? undefined)),
-    ...(sent ? { unsure: await sealForDevice(noteId, content) } : {}),
     revision: 1,
     queuedAt: nextQueuedAt(),
   };
@@ -304,10 +323,10 @@ export async function keepNewNote(
 }
 
 /**
- * Keeps new text for a note: one written offline, or one the server has, as `seen` showed it. A mood (null for none)
- * replaces the one kept before; undefined leaves it. `sent`: this text was just sent and got no answer.
+ * Keeps new text for a note: one written here and not sent yet, or one the server has, as `seen` showed it. It joins
+ * any change already waiting for the note. A mood (null for none) replaces the one kept before; undefined leaves it.
  */
-export async function keepEdit(seen: Note, content: string, attachmentIds: string[], mood?: NoteMood | null, sent = false): Promise<Note> {
+export async function keepEdit(seen: Note, content: string, attachmentIds: string[], mood?: NoteMood | null): Promise<Note> {
   if (!owner) throw new Error("Not signed in.");
   const existing = await getEntry(seen.id);
   const entry: OutboxEntry = existing ?? {
@@ -319,21 +338,24 @@ export async function keepEdit(seen: Note, content: string, attachmentIds: strin
     isPinned: seen.isPinned,
     createdAtUtc: seen.createdAtUtc,
     changedAtUtc: "",
-    baseUpdatedAtUtc: seen.updatedAtUtc,
+    baseUpdatedAtUtc: baseVersion(seen),
     attachmentIds: [],
     content: null,
     encryptedContent: null,
     revision: 0,
     queuedAt: nextQueuedAt(),
   };
+  // An edit made offline makes the whole waiting text an offline one; a switch alone had no text to judge.
+  const online = !serverKnownUnreachable();
+  const madeOnline = online && (existing === undefined || existing.type === "switch" || existing.madeOnline === true);
   const next: OutboxEntry = {
     ...entry,
     type: entry.type === "switch" ? "update" : entry.type,
+    madeOnline,
     changedAtUtc: nowUtc(),
     attachmentIds,
     ...(await sealForDevice(seen.id, content)),
     ...(await sealMoodForDevice(seen.id, mood)),
-    ...(sent ? { unsure: await sealForDevice(seen.id, content) } : {}),
     revision: entry.revision + 1,
   };
   await putEntry(next);
@@ -359,7 +381,7 @@ export async function keepSwitch(seen: Note, changes: Switches): Promise<Note> {
     isPinned: seen.isPinned,
     createdAtUtc: seen.createdAtUtc,
     changedAtUtc: seen.updatedAtUtc,
-    baseUpdatedAtUtc: seen.updatedAtUtc,
+    baseUpdatedAtUtc: baseVersion(seen),
     attachmentIds: seen.attachments.map((attachment) => attachment.id),
     labelIds: seen.labelIds ?? [],
     content: null,
@@ -500,6 +522,17 @@ export async function withPendingChanges(page: NotePage, filter: ListFilter, loo
   return { ...page, items: [...added, ...merged] };
 }
 
+/**
+ * One note with the change kept for it shown: `base` (the note as the server or the copy has it) changed, or, without
+ * it, the note as kept here (one written here and not sent yet). Null when there is neither. Unlike the lists, an
+ * archived or trashed note is still returned, as the server returns it by its ID.
+ */
+export async function pendingNote(noteId: string, base?: Note): Promise<Note | null> {
+  const entry = owner ? await getEntry(noteId).catch(() => undefined) : undefined;
+  if (!entry) return base ?? null;
+  return (await shown(entry, base)) ?? base ?? null;
+}
+
 /** A day's daily note written offline and not sent yet, if there is one. */
 export async function pendingDailyNote(date: string): Promise<Note | null> {
   const entry = (await pendingChanges().catch(() => [])).find((change) => change.type === "create" && change.dailyDate === date);
@@ -522,7 +555,11 @@ export interface Sender {
   patch(noteId: string, switches: Switches): Promise<void>;
 }
 
-export type SyncResult = { sent: number; copies: number; failed: string[]; stopped: boolean };
+/**
+ * What a round of sending did. `full`: the account's storage limit left no room (507); the change stays here until
+ * room is made.
+ */
+export type SyncResult = { sent: number; copies: number; failed: string[]; stopped: boolean; full?: boolean };
 
 /** How an error from the server is handled while sending: try later, keep both versions, or give up on the change. */
 function outcome(error: unknown, type: OutboxEntry["type"]): "later" | "copy" | "drop" {
@@ -552,11 +589,34 @@ async function markUnsure(noteId: string, content: string): Promise<void> {
 }
 
 let running: Promise<SyncResult> | null = null;
+let askedAgain = false;
 
-/** Sends the kept changes in the order they were made; one run at a time. */
+/**
+ * Sends the kept changes in the order they were made; one run at a time. Asked again while a run is on its way (a save
+ * made meanwhile), that run goes round once more at its end, unless the server could not be reached, so the new change
+ * does not wait for the next prompt.
+ */
 export function sendPendingChanges(sender: Sender): Promise<SyncResult> {
-  running ??= send(sender).finally(() => {
+  if (running) {
+    askedAgain = true;
+    return running;
+  }
+  running = (async () => {
+    const total: SyncResult = { sent: 0, copies: 0, failed: [], stopped: false };
+    do {
+      askedAgain = false;
+      const round = await send(sender);
+      total.sent += round.sent;
+      total.copies += round.copies;
+      total.failed.push(...round.failed);
+      total.stopped = round.stopped;
+      if (round.full) total.full = true;
+      if (round.stopped) break;
+    } while (askedAgain);
+    return total;
+  })().finally(() => {
     running = null;
+    askedAgain = false;
   });
   return running;
 }
@@ -607,6 +667,8 @@ async function send(sender: Sender): Promise<SyncResult> {
       result.sent++;
     } catch (error) {
       const next = switchOutcome(error);
+      const status = (error as { status?: unknown } | null)?.status;
+      if (typeof status === "number" && isUnreachable(status)) markUnreachable();
       if (next === "later") {
         result.stopped = true;
         break;
@@ -655,7 +717,11 @@ async function sendText(sender: Sender, entry: OutboxEntry, result: SyncResult):
     if (next === "later") {
       // No answer: the server may have saved this text, which a later send must recognise as this device's own.
       const status = (error as { status?: unknown } | null)?.status;
-      if (typeof status === "number" && isUnreachable(status)) await markUnsure(entry.noteId, content).catch(() => undefined);
+      if (status === 507) result.full = true;
+      if (typeof status === "number" && isUnreachable(status)) {
+        markUnreachable(); // reads and the next prompts do not wait for it again meanwhile
+        await markUnsure(entry.noteId, content).catch(() => undefined);
+      }
       result.stopped = true;
       return "stop";
     }
@@ -682,7 +748,10 @@ async function sendText(sender: Sender, entry: OutboxEntry, result: SyncResult):
       result.failed.push(copyError instanceof Error ? copyError.message : String(copyError));
     }
   }
-  if (saved) result.sent++;
+  if (saved) {
+    result.sent++;
+    confirmed.set(saved.id, saved.updatedAtUtc);
+  }
 
   const noteId = saved?.id ?? entry.noteId;
   let again = false;
