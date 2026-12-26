@@ -1,6 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { readZip, type ZipEntry } from "../import/zip";
-import type { NoteKind } from "./types";
 
 // Sticker packs, added in this browser from a ZIP file the user chooses, as Falcon Notes adds them on a device (its
 // docs/04, Stickers; StickerPacks.cs, whose rules this ports). The app never downloads a pack. Packs are kept in this
@@ -54,8 +53,8 @@ const TYPES_BY_EXTENSION: Record<string, string> = {
   webp: "image/webp",
 };
 
-/** Whether stickers are offered where a note of this kind is written: notes and quick notes, as with moods. */
-export const stickersAllowed = (kind: NoteKind) => kind === "Note" || kind === "Quick";
+/** Whether stickers are offered where a note of this kind is written: `stickers` in lib/noteKinds.ts. */
+export { stickersAllowed } from "./noteKinds";
 
 /** "1 sticker", "12 stickers". */
 export const stickerCount = (count: number) => (count === 1 ? "1 sticker" : `${count.toLocaleString()} stickers`);

@@ -1,6 +1,7 @@
 import { Zip, ZipDeflate, ZipPassThrough } from "fflate";
 import { utf8, uuidN } from "../crypto/encoding";
 import { isInlineImage } from "../lib/media";
+import { NOTE_KINDS } from "../lib/noteKinds";
 import { moodAllowed, type Attachment, type Label, type Note } from "../lib/types";
 import { compareOrdinal, type JsonValue } from "./dotnet";
 import { extension, kindName, manifestJson, render, type ExportedAttachment, type ExportFormat } from "./format";
@@ -52,9 +53,6 @@ function alreadyCompressed(contentType: string): boolean {
   );
 }
 
-/** Todo lists, quick notes, habits and budgets get their own top-level folders; timeline notes stay at the top. */
-const KIND_FOLDERS: Record<Note["kind"], string> = { Note: "", Todo: "todo", Quick: "quick-notes", Habit: "habits", Budget: "budgets" };
-
 function compareNotes(a: Note, b: Note): number {
   const byTime = utcSortKey(a.createdAtUtc).localeCompare(utcSortKey(b.createdAtUtc));
   return byTime !== 0 ? byTime : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
@@ -97,7 +95,7 @@ export async function* buildExport(source: ExportSource, options: ExportOptions,
     const created = toZone(createdAt, zone);
     const updated = toZone(updatedAt, zone);
     const name = `${fileStamp(created)}_${slug(note.content)}.${extension(options.format)}`;
-    const place = [KIND_FOLDERS[note.kind], folder(options.layout, created)].filter(Boolean).join("/");
+    const place = [NOTE_KINDS[note.kind].exportFolder, folder(options.layout, created)].filter(Boolean).join("/");
     const notePath = unique(place ? `${place}/${name}` : name, used);
 
     const attachments: ExportedAttachment[] = [];

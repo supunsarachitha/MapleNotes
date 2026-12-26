@@ -1,3 +1,5 @@
+import { MENU_INFO, MENU_ITEMS } from "./menu";
+
 // Searching Settings: a fixed index of the settings on each section's page, and a small word-prefix matcher.
 // Each entry points at an element on its section's page by id (settingAnchor), so a result can open the section and
 // scroll to the setting. SettingsPage.test.tsx renders every section and checks each anchor is there.
@@ -43,6 +45,9 @@ export interface SettingsResult {
 }
 
 /** Every setting, in the order of the pages. */
+/** The side-menu items Settings → Side menu can hide, by name ("todo", "quick notes", … "help"), as search words. */
+const SWITCHABLE_MENU_ITEMS = MENU_ITEMS.filter((id) => MENU_INFO[id].toggle).map((id) => MENU_INFO[id].label.toLowerCase());
+
 export const SETTINGS_INDEX: SettingsEntry[] = [
   // Account
   { section: "account", label: "Profile", keywords: ["display name", "name", "username", "role", "member since"] },
@@ -58,7 +63,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "appearance", group: "Appearance", label: "Menu text size", keywords: ["font", "font size", "sidebar", "side menu", "bigger", "smaller"] },
 
   // Side menu
-  { section: "menu", label: "Menu items", keywords: ["order", "reorder", "arrange", "hide", "show", "sidebar", "todo", "quick notes", "habits", "budgets", "tags", "archive", "help"] },
+  { section: "menu", label: "Menu items", keywords: ["order", "reorder", "arrange", "hide", "show", "sidebar", ...SWITCHABLE_MENU_ITEMS] },
   { section: "menu", group: "Below the menu", label: "Calendar", keywords: ["month", "sidebar"] },
 
   // Writing

@@ -1,12 +1,10 @@
 import { matchesSearch } from "./noteCrypto";
+import { COUNTED_BY_DEFAULT, NOTE_KINDS } from "./noteKinds";
 import type { LabelWire, Note, NoteKind, NotePage, Tag } from "./types";
 
 // Answers the app's note reads from the copy of every note kept on this device (lib/noteCopy.ts) the way the server
 // would: the same filters, the same order (newest first, then by ID) and cursors in the server's own format, so a list
 // that started online can continue offline and the other way round. Pure functions over decoded notes.
-
-/** The kinds the server counts when none are named (calendar, tags, labels): every kind but habits and budgets. */
-const COUNTED_BY_DEFAULT: NoteKind[] = ["Note", "Todo", "Quick"];
 
 /** .NET ticks of the Unix epoch. */
 const EPOCH_TICKS = 621_355_968_000_000_000n;
@@ -94,9 +92,7 @@ export function listFromCopy(notes: Note[], params: CopyListParams, context: Lis
     .map((note) => ({ note, position: positionOf(note) }))
     .filter(({ position }) => (from === null || position.ticks >= from) && (to === null || position.ticks < to))
     .filter(({ note }) => !params.label || (note.labelIds ?? []).includes(params.label))
-    .filter(
-      ({ note }) => !hideLabelled || (note.kind !== "Note" && note.kind !== "Quick") || !(note.labelIds ?? []).some((id) => hiding.has(id)),
-    )
+    .filter(({ note }) => !hideLabelled || !NOTE_KINDS[note.kind].hiddenByLabels || !(note.labelIds ?? []).some((id) => hiding.has(id)))
     .filter(({ note }) => !params.tag || hasTag(note, params.tag))
     .filter(({ note }) => !params.q?.trim() || matchesSearch(note, params.q))
     .filter(({ position }) => after === null || before(position, after))

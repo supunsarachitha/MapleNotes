@@ -1,5 +1,6 @@
 import { fromUtf8 } from "../crypto/encoding";
 import { isInlineImage } from "../lib/media";
+import { ALL_KINDS } from "../lib/noteKinds";
 import { LABEL_COLORS, moodAllowed, parseMood, type LabelColor, type NoteKind, type NoteMood } from "../lib/types";
 import { readZip, type ZipEntry } from "./zip";
 
@@ -76,7 +77,8 @@ const TYPES: Record<string, string> = {
 
 const extensionOf = (name: string) => name.slice(name.lastIndexOf(".") + 1).toLowerCase();
 const guessType = (name: string) => TYPES[extensionOf(name)] ?? "application/octet-stream";
-const KINDS: Record<string, NoteKind> = { note: "Note", todo: "Todo", quick: "Quick", habit: "Habit", budget: "Budget" };
+/** Each kind by the lower-case name exports write (`kind: todo`). */
+const KINDS: Record<string, NoteKind> = Object.fromEntries(ALL_KINDS.map((kind) => [kind.toLowerCase(), kind]));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const isNoteFile = (name: string) => ["md", "markdown", "txt", "json"].includes(extensionOf(name));

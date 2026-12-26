@@ -1,5 +1,5 @@
 import { ChevronLeft, RotateCcw, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Markdown } from "../components/Markdown";
 import { NoteList } from "../components/NoteList";
@@ -14,10 +14,37 @@ import { ALL_KINDS } from "../lib/kinds";
 import { usePreferences } from "../lib/preferences";
 import { useDeleteNote, useInvalidateNotes, useNotes, usePatchNote } from "../lib/queries";
 import { Link } from "../lib/router";
+import { NOTE_KINDS } from "../lib/noteKinds";
 import type { Note, NoteKind } from "../lib/types";
 
-
-const KIND_NAMES: Record<NoteKind, string> = { Note: "Note", Todo: "Todo list", Quick: "Quick note", Habit: "Habit", Budget: "Budget" };
+/**
+ * What a kind with a fixed shape shows in the trash instead of its text (a habit's name and days done, a project's
+ * name and costs); null shows the note's text. Every kind needs an entry, so a new kind decides here.
+ */
+const TRASH_SUMMARY: Record<NoteKind, ((content: string) => ReactNode) | null> = {
+  Note: null,
+  Todo: null,
+  Quick: null,
+  Habit: (content) => {
+    const habit = parseHabit(content);
+    return (
+      <p className="font-medium">
+        {habit.name || "Untitled habit"} <span className="font-normal text-stone-500 dark:text-stone-400">· {countText(habit.days.length, "day")} done</span>
+      </p>
+    );
+  },
+  Budget: (content) => {
+    const project = parseBudget(content, { today: dateKeyOf(new Date()), surprisePercent: 0 });
+    return (
+      <p className="font-medium">
+        {project.name || "Untitled project"}{" "}
+        <span className="font-normal text-stone-500 dark:text-stone-400">
+          · {countText(project.spent.length + project.expected.length, "cost")}
+        </span>
+      </p>
+    );
+  },
+};
 
 
 /**
@@ -43,15 +70,13 @@ function TrashCard({ note }: { note: Note }) {
   const deletedAt = note.trashedAtUtc ?? note.updatedAtUtc;
   const { trashDays } = usePreferences();
   const left = daysLeft(deletedAt, trashDays);
-  const habit = note.kind === "Habit" ? parseHabit(note.content) : null;
-  const project =
-    note.kind === "Budget" ? parseBudget(note.content, { today: dateKeyOf(new Date()), surprisePercent: 0 }) : null;
+  const summary = TRASH_SUMMARY[note.kind]?.(note.content);
 
   return (
     <article className="note-card rounded-2xl border border-stone-200 bg-white p-4 shadow-sm dark:border-stone-800 dark:bg-stone-900">
       <header className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-stone-500 dark:text-stone-400">
         <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-          {KIND_NAMES[note.kind]}
+          {NOTE_KINDS[note.kind].name}
         </span>
         <time dateTime={deletedAt} title={formatAbsolute(deletedAt)}>
           Deleted {formatRelative(deletedAt)}
@@ -59,17 +84,8 @@ function TrashCard({ note }: { note: Note }) {
         {left !== null && <span>· {left === 0 ? "deleted for good soon" : `deleted for good in ${countText(left, "day")}`}</span>}
       </header>
 
-      {habit ? (
-        <p className="font-medium">
-          {habit.name || "Untitled habit"} <span className="font-normal text-stone-500 dark:text-stone-400">· {countText(habit.days.length, "day")} done</span>
-        </p>
-      ) : project ? (
-        <p className="font-medium">
-          {project.name || "Untitled project"}{" "}
-          <span className="font-normal text-stone-500 dark:text-stone-400">
-            · {countText(project.spent.length + project.expected.length, "cost")}
-          </span>
-        </p>
+      {summary ? (
+        summary
       ) : note.content.trim() ? (
         <div className="relative max-h-48 overflow-hidden">
           <Markdown content={note.content} />

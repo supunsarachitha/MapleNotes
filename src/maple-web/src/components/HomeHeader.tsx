@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { CheckSquare, Flame, Repeat, Search, Zap, CalendarRange, Feather } from "lucide-react";
+import { CheckSquare, Flame, Repeat, Search, Zap, CalendarRange, Feather, type LucideIcon } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { calendarDay, currentTimeZone, localDateKey } from "../lib/dates";
 import { useEnabledKinds } from "../lib/kinds";
+import { ALL_KINDS, NOTE_KINDS, kindTurnedOn } from "../lib/noteKinds";
 import { usePreferences } from "../lib/preferences";
 import { calendarQueryFn, queryKeys } from "../lib/queries";
 import { Link } from "../lib/router";
+import type { NoteKind } from "../lib/types";
 
 const STATS_DAYS = 60;
 
@@ -89,6 +91,15 @@ export function useHomeShortcuts() {
 const kbd =
   "rounded border border-stone-300 bg-stone-50 px-1.5 py-0.5 font-sans text-[11px] font-medium text-stone-600 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300";
 
+/** The shortcut chips under Home's stats, in kind order, each shown while its page is turned on; null for none. */
+const HOME_SHORTCUTS: Record<NoteKind, { icon: LucideIcon; label: string } | null> = {
+  Note: null,
+  Todo: { icon: CheckSquare, label: "Todo" },
+  Quick: { icon: Zap, label: "Quick note" },
+  Habit: { icon: Repeat, label: "Habits" },
+  Budget: null,
+};
+
 /** Home's header: writing stats and shortcuts to the other tabs. (Today's date is in the title bar, AppShell.) */
 export function HomeHeader({ now: instant = new Date() }: { now?: Date }) {
   useHomeShortcuts();
@@ -119,21 +130,16 @@ export function HomeHeader({ now: instant = new Date() }: { now?: Date }) {
       </div>
 
       <nav aria-label="Quick actions" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-        {preferences.todoLists && (
-          <Link href="/todo" className={chip}>
-            <CheckSquare className="size-4" aria-hidden="true" /> Todo
-          </Link>
-        )}
-        {preferences.quickNotes && (
-          <Link href="/quick" className={chip}>
-            <Zap className="size-4" aria-hidden="true" /> Quick note
-          </Link>
-        )}
-        {preferences.habitTracker && (
-          <Link href="/habits" className={chip}>
-            <Repeat className="size-4" aria-hidden="true" /> Habits
-          </Link>
-        )}
+        {ALL_KINDS.map((kind) => {
+          const shortcut = HOME_SHORTCUTS[kind];
+          if (!shortcut || !kindTurnedOn(kind, preferences)) return null;
+          const { icon: Icon, label } = shortcut;
+          return (
+            <Link key={kind} href={NOTE_KINDS[kind].href} className={chip}>
+              <Icon className="size-4" aria-hidden="true" /> {label}
+            </Link>
+          );
+        })}
         <button type="button" className={chip} aria-keyshortcuts="/" onClick={focusSearch}>
           <Search className="size-4" aria-hidden="true" /> Search
           <kbd className={`${kbd} ml-1 hidden sm:inline`} aria-hidden="true">/</kbd>
