@@ -1,7 +1,7 @@
 import type { ConfirmationStatus, CredentialProof, ProblemDetails } from "../types";
 import { ApiError, isConfirmationRequired, isEnrolmentRequired } from "../apiError";
 import { askToConfirm } from "../confirmation";
-import { isSavedAnswer, noteApiResponse } from "../offline";
+import { forgetWorkerReads, isSavedAnswer, noteApiResponse } from "../offline";
 import { forgetCopy } from "../noteCopy";
 import { isUnreachable, resetReach } from "../offlineReads";
 
@@ -110,7 +110,10 @@ export async function request<T>(
   // The server itself answered: saves stop being kept on the device without trying it (lib/offlineReads.ts).
   if (!isUnreachable(response.status) && !isSavedAnswer(response)) resetReach();
   // The session has ended: nothing of the account stays on the device (the service worker deletes its copies too).
-  if (response.status === 401 && method === "GET") void forgetCopy();
+  if (response.status === 401 && method === "GET") {
+    void forgetCopy();
+    void forgetWorkerReads();
+  }
 
   if (!response.ok) {
     const problem = await readProblem(response);

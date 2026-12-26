@@ -7,7 +7,7 @@ import {
   handleApi,
   handleShell,
   isShellRequest,
-  MAX_SAVED_READS,
+  dropSavedNoteReads,
   NETWORK_WAIT_MS,
   OFFLINE_HEADER,
   ONLINE_PARAM,
@@ -92,32 +92,32 @@ describe("offline reading in the service worker", () => {
   beforeEach(() => {
     t = setUp();
     t.routes.set("GET /api/v1/auth/status", status({ user: user(), sessionPersistent: true }));
-    t.routes.set("GET /api/v1/notes?state=active", () => Response.json({ items: [{ id: "n1", content: "hello" }] }));
+    t.routes.set("GET /api/v1/account/encryption", () => Response.json({ mode: "AtRest" }));
   });
 
   it("answers reads from the server, and from the copy it saved once the server cannot be reached", async () => {
     await t.send("/api/v1/auth/status");
-    const online = await t.send("/api/v1/notes?state=active");
+    const online = await t.send("/api/v1/account/encryption");
     expect(online.headers.get(OFFLINE_HEADER)).toBeNull();
 
     t.state.online = false;
-    const offline = await t.send("/api/v1/notes?state=active");
+    const offline = await t.send("/api/v1/account/encryption");
     const offlineStatus = await t.send("/api/v1/auth/status");
 
-    expect(await offline.json()).toEqual({ items: [{ id: "n1", content: "hello" }] });
+    expect(await offline.json()).toEqual({ mode: "AtRest" });
     expect(offline.headers.get(OFFLINE_HEADER)).toBe("1");
     expect(((await offlineStatus.json()) as { user: { id: string } }).user.id).toBe("u1");
-    expect((await t.send("/api/v1/notes?state=archived")).type).toBe("error"); // never read: nothing to show
+    expect((await t.send("/api/v1/account/e2ee")).type).toBe("error"); // never read: nothing to show
   });
 
   it("keeps nothing for a session that ends with the browser", async () => {
     t.routes.set("GET /api/v1/auth/status", status({ user: user(), sessionPersistent: false }));
     await t.send("/api/v1/auth/status");
-    await t.send("/api/v1/notes?state=active");
+    await t.send("/api/v1/account/encryption");
 
     expect(t.saved()).toEqual([]);
     t.state.online = false;
-    expect((await t.send("/api/v1/notes?state=active")).type).toBe("error");
+    expect((await t.send("/api/v1/account/encryption")).type).toBe("error");
   });
 
   it.each([
@@ -127,13 +127,13 @@ describe("offline reading in the service worker", () => {
     ["the session no longer outlives the browser", status({ user: user(), sessionPersistent: false })],
   ])("deletes what it saved when %s", async (_, next) => {
     await t.send("/api/v1/auth/status");
-    await t.send("/api/v1/notes?state=active");
-    expect(t.saved()).toContain("/api/v1/notes?state=active");
+    await t.send("/api/v1/account/encryption");
+    expect(t.saved()).toContain("/api/v1/account/encryption");
 
     t.routes.set("GET /api/v1/auth/status", next);
     await t.send("/api/v1/auth/status");
 
-    expect(t.saved()).not.toContain("/api/v1/notes?state=active");
+    expect(t.saved()).not.toContain("/api/v1/account/encryption");
   });
 
   it("deletes the page's copy of every note whenever it deletes its saved reads, and never keeps the versions list", async () => {
@@ -153,17 +153,17 @@ describe("offline reading in the service worker", () => {
 
   it("deletes what it saved when a read gets 401", async () => {
     await t.send("/api/v1/auth/status");
-    await t.send("/api/v1/notes?state=active");
-    t.routes.set("GET /api/v1/notes?state=active", () => new Response(null, { status: 401 }));
+    await t.send("/api/v1/account/encryption");
+    t.routes.set("GET /api/v1/account/encryption", () => new Response(null, { status: 401 }));
 
-    await t.send("/api/v1/notes?state=active");
+    await t.send("/api/v1/account/encryption");
 
     expect(t.saved()).toEqual([]);
   });
 
   it("deletes what it saved on sign-out, even when the server cannot be reached", async () => {
     await t.send("/api/v1/auth/status");
-    await t.send("/api/v1/notes?state=active");
+    await t.send("/api/v1/account/encryption");
     t.state.online = false;
 
     await t.send("/api/v1/auth/logout", { method: "POST" }).catch(() => undefined);
@@ -174,14 +174,14 @@ describe("offline reading in the service worker", () => {
   it("does not save a read that arrives after a sign-out", async () => {
     await t.send("/api/v1/auth/status");
     let answer!: () => void;
-    t.routes.set("GET /api/v1/notes?state=trashed", () => Response.json({ items: [] }));
+    t.routes.set("GET /api/v1/account/e2ee", () => Response.json({ wrappedKey: "AQID" }));
     const slow = t.deps.fetch;
     t.deps.fetch = async (request) => {
-      if (new URL(request.url).search === "?state=trashed") await new Promise<void>((resolve) => (answer = resolve));
+      if (new URL(request.url).pathname === "/api/v1/account/e2ee") await new Promise<void>((resolve) => (answer = resolve));
       return slow(request);
     };
 
-    const reading = t.send("/api/v1/notes?state=trashed");
+    const reading = t.send("/api/v1/account/e2ee");
     await new Promise((resolve) => setTimeout(resolve, 0));
     await t.send("/api/v1/auth/logout", { method: "POST" });
     answer();
@@ -206,17 +206,28 @@ describe("offline reading in the service worker", () => {
     expect(await (await t.send("/api/v1/account/e2ee")).json()).toEqual({ wrappedKey: "AQID" });
   });
 
-  it("keeps only the most recent reads", async () => {
+  it("leaves the notes to the page, which reads them offline from its copy of every note (#245)", () => {
+    for (const path of ["/api/v1/notes?state=active", "/api/v1/notes/0190a5d0-0000-7000-8000-000000000000", "/api/v1/notes/daily/2026-12-03", "/api/v1/tags", "/api/v1/labels"]) {
+      expect(apiKind(new Request(url(path)), ORIGIN), path).toBeNull();
+    }
+  });
+
+  it("deletes the note reads an earlier worker saved, and keeps what starting and unlocking need (#245)", async () => {
+    t.routes.set("POST /api/v1/auth/prelogin", () => Response.json({ kdf: { salt: "c2FsdA==" }, upgrade: false }));
+    t.routes.set("GET /api/v1/account/e2ee", () => Response.json({ wrappedKey: "AQID" }));
     await t.send("/api/v1/auth/status");
-    for (let i = 0; i < MAX_SAVED_READS + 5; i++) {
-      t.routes.set(`GET /api/v1/notes/daily/day-${i}`, () => Response.json({ id: `d${i}` }));
-      await t.send(`/api/v1/notes/daily/day-${i}`);
+    await t.send("/api/v1/auth/prelogin", { method: "POST", body: JSON.stringify({ username: "maple" }), headers: { "Content-Type": "application/json" } });
+    await t.send("/api/v1/account/e2ee");
+    // What a worker before #245 kept next to them.
+    const cache = await t.caches.open(DATA_CACHE);
+    for (const path of ["/api/v1/notes?state=active", "/api/v1/notes/daily/2026-12-03", "/api/v1/tags", "/api/v1/labels?kind=Note"]) {
+      await cache.put(path, Response.json({ items: [] }));
     }
 
-    const reads = t.saved().filter((path) => path.startsWith("/api/v1/notes"));
-    expect(reads).toHaveLength(MAX_SAVED_READS);
-    expect(reads).not.toContain("/api/v1/notes/daily/day-0");
-    expect(t.saved()).toContain("/api/v1/auth/status"); // never pushed out
+    await dropSavedNoteReads(t.deps);
+
+    expect(t.saved().sort()).toEqual(["/__maple-offline/owner", "/__maple-offline/prelogin", "/api/v1/account/e2ee", "/api/v1/auth/status"]);
+    await dropSavedNoteReads(setUp().deps); // nothing saved at all: nothing to do
   });
 
   it("leaves files, searches, secrets and administration to the network", () => {
@@ -410,10 +421,10 @@ describe("a server that cannot be reached in time", () => {
     t.routes.set("GET /assets/index-abc.js", () => new Response("console.log(1)"));
     t.routes.set("GET /favicon.svg", () => new Response("<svg/>"));
     t.routes.set("GET /api/v1/auth/status", status({ user: user(), sessionPersistent: true }));
-    t.routes.set("GET /api/v1/notes?state=active", () => Response.json({ items: [{ id: "n1", content: "hello" }] }));
+    t.routes.set("GET /api/v1/account/encryption", () => Response.json({ mode: "AtRest" }));
     await saveShell(shell, t.deps);
     await t.send("/api/v1/auth/status");
-    await t.send("/api/v1/notes?state=active");
+    await t.send("/api/v1/account/encryption");
     vi.useFakeTimers();
   });
   afterEach(() => vi.useRealTimers());
@@ -432,13 +443,13 @@ describe("a server that cannot be reached in time", () => {
     expect(sent[0]?.signal?.aborted).toBe(true); // frees the connection for later requests
   });
 
-  it("answers the saved status and notes after the wait", async () => {
+  it("answers the saved status and encryption settings after the wait", async () => {
     hangingNetwork(t.deps);
-    const reading = t.send("/api/v1/notes?state=active");
+    const reading = t.send("/api/v1/account/encryption");
     await vi.advanceTimersByTimeAsync(NETWORK_WAIT_MS);
 
     const response = await reading;
-    expect(await response.json()).toEqual({ items: [{ id: "n1", content: "hello" }] });
+    expect(await response.json()).toEqual({ mode: "AtRest" });
     expect(response.headers.get(OFFLINE_HEADER)).toBe("1");
   });
 
@@ -448,16 +459,16 @@ describe("a server that cannot be reached in time", () => {
     await vi.advanceTimersByTimeAsync(NETWORK_WAIT_MS);
     await opening;
 
-    // Starting the app reads the status and the notes: neither waits again.
+    // Starting the app reads the status and the encryption settings: neither waits again.
     const statusNow = t.send("/api/v1/auth/status");
-    const notesNow = t.send("/api/v1/notes?state=active");
+    const notesNow = t.send("/api/v1/account/encryption");
     expect(await settled(statusNow)).toBe(true);
     expect(await settled(notesNow)).toBe(true);
     expect((await statusNow).headers.get(OFFLINE_HEADER)).toBe("1");
     expect(sent).toHaveLength(1);
 
     await vi.advanceTimersByTimeAsync(UNREACHABLE_MS);
-    void t.send("/api/v1/notes?state=active");
+    void t.send("/api/v1/account/encryption");
     await vi.advanceTimersByTimeAsync(0);
     expect(sent).toHaveLength(2); // the server gets another chance
   });
@@ -465,7 +476,7 @@ describe("a server that cannot be reached in time", () => {
   it("keeps waiting for the network when it has nothing saved for the request", async () => {
     let answer!: (response: Response) => void;
     t.deps.fetch = () => new Promise<Response>((resolve) => (answer = resolve));
-    const reading = t.send("/api/v1/notes?state=archived");
+    const reading = t.send("/api/v1/account/e2ee");
 
     await vi.advanceTimersByTimeAsync(60_000);
     expect(await settled(reading)).toBe(false);
@@ -475,12 +486,12 @@ describe("a server that cannot be reached in time", () => {
   });
 
   it("uses the server's answer when it comes in time, and saves it", async () => {
-    t.routes.set("GET /api/v1/notes?state=active", () => Response.json({ items: [{ id: "n2", content: "newer" }] }));
-    const online = await t.send("/api/v1/notes?state=active");
+    t.routes.set("GET /api/v1/account/encryption", () => Response.json({ mode: "EndToEnd" }));
+    const online = await t.send("/api/v1/account/encryption");
     expect(online.headers.get(OFFLINE_HEADER)).toBeNull();
 
     t.state.online = false;
-    expect(await (await t.send("/api/v1/notes?state=active")).json()).toEqual({ items: [{ id: "n2", content: "newer" }] });
+    expect(await (await t.send("/api/v1/account/encryption")).json()).toEqual({ mode: "EndToEnd" });
   });
 
   it("fails the session's secret after the wait, so an end-to-end account reaches the unlock screen, and keeps nothing", async () => {
@@ -499,28 +510,28 @@ describe("a server that cannot be reached in time", () => {
   it.each([502, 503, 504, 520, 522, 524, 530])("answers from saved copies when a proxy answers %i, and keeps the copies", async (code) => {
     const failure = () => new Response("<h1>Error 1033</h1>", { status: code, headers: { "Content-Type": "text/html" } });
     t.routes.set("GET /", failure);
-    t.routes.set("GET /api/v1/notes?state=active", failure);
+    t.routes.set("GET /api/v1/account/encryption", failure);
 
     const opened = await handleShell(navigation("/"), shell, t.deps);
-    const notes = await t.send("/api/v1/notes?state=active");
+    const notes = await t.send("/api/v1/account/encryption");
 
     expect(await opened.text()).toContain("<title>Maple Notes</title>");
     expect(opened.headers.get(OFFLINE_HEADER)).toBe("1");
-    expect(await notes.json()).toEqual({ items: [{ id: "n1", content: "hello" }] });
+    expect(await notes.json()).toEqual({ mode: "AtRest" });
     expect(notes.headers.get(OFFLINE_HEADER)).toBe("1");
     t.state.online = false;
     expect(await (await handleShell(navigation("/"), shell, t.deps)).text()).toContain("<title>Maple Notes</title>");
   });
 
   it("passes a proxy's error on when it has nothing saved for the request", async () => {
-    t.routes.set("GET /api/v1/notes?state=archived", () => new Response("tunnel down", { status: 530 }));
-    expect((await t.send("/api/v1/notes?state=archived")).status).toBe(530);
-    expect(t.saved()).not.toContain("/api/v1/notes?state=archived");
+    t.routes.set("GET /api/v1/account/e2ee", () => new Response("tunnel down", { status: 530 }));
+    expect((await t.send("/api/v1/account/e2ee")).status).toBe(530);
+    expect(t.saved()).not.toContain("/api/v1/account/e2ee");
   });
 
   it("answers from saved copies when it is sent to a sign-in page elsewhere (Cloudflare Access), and keeps the copies", async () => {
     t.routes.set("GET /settings", () => as(new Response(null, { status: 200 }), { type: "opaqueredirect" }));
-    t.routes.set("GET /api/v1/notes?state=active", () =>
+    t.routes.set("GET /api/v1/account/encryption", () =>
       as(new Response("<form>Sign in</form>", { headers: { "Content-Type": "text/html" } }), {
         redirected: true,
         url: "https://team.cloudflareaccess.com/cdn-cgi/access/login",
@@ -528,18 +539,18 @@ describe("a server that cannot be reached in time", () => {
     );
 
     const opened = await handleShell(navigation("/settings"), shell, t.deps);
-    const notes = await t.send("/api/v1/notes?state=active");
+    const notes = await t.send("/api/v1/account/encryption");
 
     expect(await opened.text()).toContain("<title>Maple Notes</title>");
     expect(opened.headers.get(OFFLINE_HEADER)).toBe("1");
-    expect(await notes.json()).toEqual({ items: [{ id: "n1", content: "hello" }] });
+    expect(await notes.json()).toEqual({ mode: "AtRest" });
     t.state.online = false;
-    expect(await (await t.send("/api/v1/notes?state=active")).json()).toEqual({ items: [{ id: "n1", content: "hello" }] });
+    expect(await (await t.send("/api/v1/account/encryption")).json()).toEqual({ mode: "AtRest" });
   });
 
   it("still deletes the saved copies on a real 401", async () => {
-    t.routes.set("GET /api/v1/notes?state=active", () => new Response(null, { status: 401 }));
-    expect((await t.send("/api/v1/notes?state=active")).status).toBe(401);
+    t.routes.set("GET /api/v1/account/encryption", () => new Response(null, { status: 401 }));
+    expect((await t.send("/api/v1/account/encryption")).status).toBe(401);
     expect(t.saved()).toEqual([]);
   });
 

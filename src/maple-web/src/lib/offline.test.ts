@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dropOnlineParam, isOffline, noteApiResponse, ONLINE_PARAM, onlineAddress, serverUnreachable } from "./offline";
+import { dropOnlineParam, forgetWorkerReads, isOffline, noteApiResponse, ONLINE_PARAM, onlineAddress, serverUnreachable } from "./offline";
 
 const saved = () => new Response(null, { headers: { "X-Maple-Offline": "1" } });
 
@@ -39,5 +39,23 @@ describe("opening the app past the service worker (Sign in again)", () => {
 
     noteApiResponse(new Response(null, { status: 404 })); // the server itself answered
     expect(isOffline()).toBe(false);
+  });
+});
+
+describe("the service worker's saved reads when the session ends (#245)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("are deleted by the page when a read gets 401, since the worker no longer sees the note reads", async () => {
+    const deleted = vi.fn(async () => true);
+    vi.stubGlobal("caches", { delete: deleted });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 })));
+    const { request } = await import("./api/request");
+
+    await expect(request("GET", "/api/v1/notes?state=active")).rejects.toMatchObject({ status: 401 });
+    expect(deleted).toHaveBeenCalledWith("maple-offline-data");
+  });
+
+  it("are left alone when there is no Cache Storage (an insecure page)", async () => {
+    await expect(forgetWorkerReads()).resolves.toBeUndefined();
   });
 });
