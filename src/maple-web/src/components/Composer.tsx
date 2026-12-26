@@ -1,28 +1,30 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
-import { Paperclip, X, FileText, AlertCircle, Smile, Sticker as StickerIcon, Maximize2, Minimize2 } from "lucide-react";
+import { Paperclip, X, Maximize2, Minimize2 } from "lucide-react";
 import { useLeaveGuard } from "../lib/router";
 import { api, ApiError, uploadAttachment } from "../lib/api";
-import { AttachmentThumbnail } from "./AttachmentGallery";
 import { applyFormat, FormatToolbar, shortcutFormat } from "./FormatToolbar";
 import { calendarDay, formatDate } from "../lib/dates";
 import { focusAtEnd } from "../lib/focus";
-import { formatBytes, formatClock } from "../lib/format";
+import { formatClock } from "../lib/format";
 import { usePreferences } from "../lib/preferences";
 import { shrinkPhoto } from "../lib/shrinkPhoto";
 import { useInvalidateNotes, useLabels } from "../lib/queries";
 import { useEnabledKinds } from "../lib/kinds";
-import { LABEL_STYLES, labelsOf, parseLabelIds } from "../lib/labels";
+import { labelsOf, parseLabelIds } from "../lib/labels";
 import { saveDailyNote } from "../lib/daily";
 import { joinTitle, splitTitle } from "../lib/titles";
 import { restamp, type TimeStamp } from "../lib/timeStamp";
 import { StickerPackError, stickerFile, stickersAllowed, stickerFileName, type Sticker } from "../lib/stickers";
-import { moodAllowed, type Attachment, type Note, type NoteKind, type NoteMood } from "../lib/types";
+import { moodAllowed, type Note, type NoteKind, type NoteMood } from "../lib/types";
 import { useVisibleArea } from "../lib/viewport";
-import { MOOD_EMOJI, MoodPicker } from "./MoodPicker";
+import { MoodPicker } from "./MoodPicker";
 import { StickerPicker } from "./StickerPicker";
 import { useTagSuggestions } from "./TagSuggestions";
 import { useToast } from "./Toaster";
 import { Button, IconButton, cn } from "./ui";
+import { ComposerFileList, fromAttachment, type ComposerFile } from "./ComposerFileList";
+import { ComposerToolbarButtons } from "./ComposerToolbarButtons";
+import { DraftLabelChips } from "./DraftLabelChips";
 
 const MAX_LENGTH = 100_000;
 
@@ -32,38 +34,9 @@ export function countWords(text: string): number {
   return words ? words.length : 0;
 }
 
-interface ComposerFile {
-  key: string;
-  name: string;
-  size: number;
-  isImage: boolean;
-  previewUrl?: string;
-  progress: number;
-  attachment?: Attachment;
-  error?: string;
-  /** A sticker from a sticker pack: shown whole, not cropped. */
-  sticker?: boolean;
-  /** Already attached to the note being edited (so not deleted when the edit is cancelled). */
-  existing: boolean;
-  abort?: AbortController;
-}
 
 let nextKey = 1;
 
-function fromAttachment(attachment: Attachment): ComposerFile {
-  return {
-    key: `existing-${attachment.id}`,
-    name: attachment.fileName,
-    size: attachment.sizeBytes,
-    isImage: attachment.isImage,
-    // End-to-end images are decrypted by <AttachmentThumbnail>; plain ones load straight from their URL.
-    previewUrl: attachment.isImage && !attachment.endToEnd ? attachment.url : undefined,
-    progress: 1,
-    attachment,
-    sticker: attachment.isSticker === true,
-    existing: true,
-  };
-}
 
 /**
  * Writes a new note or edits an existing one. Files are uploaded as soon as they are chosen, pasted or dropped, so
@@ -517,45 +490,16 @@ export function Composer({
       </label>
       <div className={cn(collapsed && "hidden")}>
       <FormatToolbar target={textarea} onChange={setText}>
-        <input
-          ref={fileInput}
-          type="file"
-          multiple
-          className="hidden"
-          onChange={(event) => {
-            if (event.target.files) addFiles(event.target.files);
-            event.target.value = "";
-          }}
+        <ComposerToolbarButtons
+          fileInput={fileInput}
+          addFiles={addFiles}
+          offersStickers={offersStickers}
+          offersMood={offersMood}
+          picker={picker}
+          setPicker={setPicker}
+          pickerId={pickerId}
+          mood={mood}
         />
-        {offersStickers && (
-          <IconButton
-            label="Stickers"
-            aria-expanded={picker === "stickers"}
-            aria-controls={`${pickerId}-stickers`}
-            onClick={() => setPicker((open) => (open === "stickers" ? null : "stickers"))}
-          >
-            <StickerIcon className="size-5" />
-          </IconButton>
-        )}
-        {offersMood && (
-          <IconButton
-            label={mood ? `Mood: ${mood}` : "Mood"}
-            aria-expanded={picker === "mood"}
-            aria-controls={`${pickerId}-mood`}
-            onClick={() => setPicker((open) => (open === "mood" ? null : "mood"))}
-          >
-            {mood ? (
-              <span aria-hidden="true" className="text-xl leading-none">
-                {MOOD_EMOJI[mood]}
-              </span>
-            ) : (
-              <Smile className="size-5" />
-            )}
-          </IconButton>
-        )}
-        <IconButton label="Attach files" onClick={() => fileInput.current?.click()}>
-          <Paperclip className="size-5" />
-        </IconButton>
       </FormatToolbar>
       </div>
 
@@ -608,74 +552,9 @@ export function Composer({
         {suggestions.popup}
       </div>
 
-      {files.length > 0 && (
-        <ul className="mt-2 flex flex-wrap gap-2" aria-label="Attached files">
-          {files.map((file) => (
-            <li
-              key={file.key}
-              className="relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-xl border border-stone-200 bg-stone-50 dark:border-stone-700 dark:bg-stone-800"
-              title={`${file.name} (${formatBytes(file.size)})`}
-            >
-              {file.previewUrl ? (
-                <img src={file.previewUrl} alt={file.name} className={file.sticker ? "size-full object-contain p-1" : "size-full object-cover"} />
-              ) : file.attachment?.endToEnd && file.attachment.isImage ? (
-                <AttachmentThumbnail attachment={file.attachment} />
-              ) : (
-                <div className="flex flex-col items-center gap-1 px-1 text-center">
-                  <FileText className="size-5 text-maple-600 dark:text-maple-400" aria-hidden="true" />
-                  <span className="line-clamp-2 break-all text-[10px] leading-tight text-stone-600 dark:text-stone-300">{file.name}</span>
-                </div>
-              )}
+      {files.length > 0 && <ComposerFileList files={files} removeFile={removeFile} />}
 
-              {!file.attachment && !file.error && (
-                <div className="absolute inset-x-1 bottom-1 h-1.5 overflow-hidden rounded-full bg-black/20">
-                  <div className="h-full bg-maple-500 transition-[width]" style={{ width: `${Math.round(file.progress * 100)}%` }} />
-                </div>
-              )}
-              {file.error && (
-                <div className="absolute inset-0 flex items-center justify-center bg-red-900/80 p-1" title={file.error}>
-                  <AlertCircle className="size-5 text-white" aria-label={`Upload failed: ${file.error}`} />
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={() => removeFile(file)}
-                aria-label={`Remove ${file.name}`}
-                className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
-              >
-                <X className="size-3.5" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {draftLabels.length > 0 && (
-        <ul aria-label="Labels for this note" className={cn("mt-1 flex flex-wrap gap-x-1.5", collapsed && "hidden")}>
-          {draftLabels.map((label) => (
-            <li key={label.id}>
-              <button
-                type="button"
-                onClick={() => setRemovedLabels((current) => [...current, label.id])}
-                aria-label={`Take the label ${label.name} off this note`}
-                title={`Take ${label.name} off this note`}
-                className="group flex h-11 max-w-full items-center focus-visible:outline-none"
-              >
-                <span
-                  className={cn(
-                    "inline-flex h-7 max-w-full items-center gap-1 rounded-full pl-2.5 pr-1.5 text-xs font-medium group-hover:opacity-80 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-maple-500",
-                    LABEL_STYLES[label.color].chip,
-                  )}
-                >
-                  <span className="truncate">{label.name}</span>
-                  <X className="size-3.5 shrink-0" aria-hidden="true" />
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {draftLabels.length > 0 && <DraftLabelChips draftLabels={draftLabels} collapsed={collapsed} setRemovedLabels={setRemovedLabels} />}
 
       <div className={cn("mt-2 flex items-center gap-2 border-t border-stone-100 pt-2 dark:border-stone-800", collapsed && "hidden")}>
         {content.length > MAX_LENGTH * 0.9 && (

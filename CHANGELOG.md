@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Internal: large source files split into smaller modules; no change in behaviour.
+
 ## [1.34.1] - 2026-12-26
 
 ### Changed
