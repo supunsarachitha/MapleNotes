@@ -53,7 +53,7 @@ jobs:
           if [ -n "$changed" ]; then
             echo "::error::docs/openapi.json or src/lib/api.generated.ts is out of date. Run 'dotnet build' and 'npm run api:types' (src/maple-web), then commit both files."
             echo "$changed"
-            git --no-pager diff --stat -- ../../docs/openapi.json src/lib/api.generated.ts
+            git --no-pager diff -- ../../docs/openapi.json src/lib/api.generated.ts | head -n 400
             exit 1
           fi
 
