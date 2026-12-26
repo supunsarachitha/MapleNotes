@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Internal: large source files split into smaller modules; no change in behaviour.
+- Internal: the web app's API types are generated from the server's OpenAPI description, which every Debug build
+  writes to `docs/openapi.json`; CI fails when either is out of date. No change in behaviour, and instances still do
+  not serve the description unless `MAPLE_API_DOCS` is on.
 
 ## [1.34.1] - 2026-12-26
 
