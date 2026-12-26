@@ -99,8 +99,8 @@ public sealed partial class NoteService
     internal static IQueryable<Note> WithDetails(IQueryable<Note> notes) =>
         notes.Include(n => n.Attachments).Include(n => n.Tags).Include(n => n.Labels).AsSplitQuery();
 
-    /// <summary>Kinds whose text has a fixed shape, which never change kind.</summary>
-    private static bool IsFixedKind(NoteKind kind) => kind is NoteKind.Habit or NoteKind.Budget;
+    /// <summary>Kinds whose text has a fixed shape, which never change kind (<see cref="NoteKindInfo.FixedShape"/>).</summary>
+    private static bool IsFixedKind(NoteKind kind) => NoteKinds.Of(kind).FixedShape;
 
     private static bool Matches(NoteResponse note, string search) =>
         note.Content?.Contains(search, StringComparison.OrdinalIgnoreCase) == true
@@ -172,7 +172,7 @@ public sealed partial class NoteService
 
             if (wanted != NoteMood.None && !NoteMoods.Allowed(note.Kind) && !lenient)
             {
-                throw new ApiValidationException("mood", "Only notes and quick notes can have a mood.");
+                throw new ApiValidationException("mood", NoteKinds.MoodMessage);
             }
 
             note.Mood = wanted;

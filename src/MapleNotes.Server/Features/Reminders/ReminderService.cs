@@ -77,9 +77,9 @@ public sealed partial class ReminderService(
             return (SetReminderResult.NotFound, null);
         }
 
-        if (note.Kind is not (NoteKind.Note or NoteKind.Quick))
+        if (!NoteKinds.Of(note.Kind).CanHaveReminder)
         {
-            throw new ApiValidationException("noteId", "Reminders can be set on notes and quick notes.");
+            throw new ApiValidationException("noteId", NoteKinds.ReminderMessage);
         }
 
         local = new DateTime(local.Year, local.Month, local.Day, local.Hour, local.Minute, 0, DateTimeKind.Unspecified);

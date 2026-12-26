@@ -337,15 +337,11 @@ public sealed class NoteExporter(
         await stream.WriteAsync(Encoding.UTF8.GetBytes(text), cancellationToken);
     }
 
-    /// <summary>Todo lists, quick notes, habits and budgets get their own top-level folders; timeline notes stay at the top.</summary>
-    private static string KindFolder(NoteKind kind) => kind switch
-    {
-        NoteKind.Todo => "todo",
-        NoteKind.Quick => "quick-notes",
-        NoteKind.Habit => "habits",
-        NoteKind.Budget => "budgets",
-        _ => string.Empty,
-    };
+    /// <summary>
+    /// Todo lists, quick notes, habits and budgets get their own top-level folders; timeline notes stay at the top
+    /// (<see cref="NoteKindInfo.ExportFolder"/>).
+    /// </summary>
+    private static string KindFolder(NoteKind kind) => NoteKinds.Of(kind).ExportFolder;
 
     // Media and archives are already compressed; compressing them again only costs time.
     private static CompressionLevel CompressionFor(string contentType) =>
