@@ -626,19 +626,21 @@ things in the browser's Cache Storage for when the server cannot be reached:
   install fails and deletes its partial copy, so the browser keeps the installed worker and its complete copy and
   tries the update again on a later visit. Any page of the app opens from the saved page when the server does not
   answer.
-- **What the account last read.** Sign-in status, note lists (including daily notes, habits and the calendar), tags,
-  labels and the encryption status, exactly as the server sent them, so end-to-end notes stay encrypted. At most 300
-  reads are kept, the least recently read going first. Searches, files, the session's secret, link previews and
-  administration are never kept. Every note besides, read or not, is kept by the page
-  (below, [Keeping every note on the device](#keeping-every-note-on-the-device)).
+- **What starting the app needs.** The sign-in status, the encryption status (`GET /api/v1/account/encryption`), and
+  for end-to-end accounts the password settings and the wrapped key, exactly as the server sent them. The notes are not
+  kept here: the page keeps every note in IndexedDB (below, [Keeping every note on the device](#keeping-every-note-on-the-device)),
+  and offline reads come only from that copy. Workers before #245 also kept the note lists, notes, tags and labels last
+  read; a new worker deletes those when it activates (`dropSavedNoteReads`), keeping the entries above, so a device
+  that updates keeps opening and unlocking offline. Files, the session's secret, link previews and administration were
+  never kept.
 
-Reads still go to the server first; the saved copy answers when the request fails, marked with
+These reads still go to the server first; the saved copy answers when the request fails, marked with
 `X-Maple-Offline: 1`, and the app then shows a notice that it is offline. The worker never answers writes; how the app
 keeps them is below.
 
 A network that neither answers nor fails (an always-on VPN or private DNS with no way out, Wi-Fi without internet)
 would otherwise keep every request waiting, and the installed app on its launch screen. So a request that has a saved
-copy (a page, the app's other unfingerprinted files, the status, a saved read, the password settings) waits at most
+copy (a page, the app's other unfingerprinted files, the status, the encryption settings, the password settings) waits at most
 `NETWORK_WAIT_MS` (3.5 s); then the worker cancels it, freeing its connection, and answers from the copy. After such a
 timeout the server counts as unreachable for `UNREACHABLE_MS` (15 s): requests with a saved copy are answered from it
 at once rather than each waiting in turn, which keeps a cold start to one wait; the next request after that tries the
@@ -650,7 +652,9 @@ again when its start (the status, the key check) takes longer than 8 s, instead 
 A proxy can answer for a server it cannot reach: 502, 503, 504, Cloudflare's 520-530 (530 when the tunnel is down), or
 a redirect away from the app (Cloudflare Access's sign-in page; navigations see any redirect as opaque, and the server
 never redirects a page). When a saved copy exists those answers count as unreachable and the copy answers; without
-one they are passed on. They are never saved, and a real 401 still deletes the saved reads. Because an expired Access
+one they are passed on. They are never saved, and a real 401 still deletes the saved reads (the page does that itself
+for a 401 on a note, tag or label read, `forgetWorkerReads` in `lib/offline.ts`, since those reads no longer pass
+through the worker; reads made while signed out, such as the sign-in page's, do not). Because an expired Access
 session then looks like being offline, the offline notice offers **Sign in again** whenever the device itself is
 online: it opens the current page with `?maple-online=1`, a navigation the worker leaves to the network, so the proxy's
 sign-in page shows; the page removes the flag from its address once it opens.
@@ -672,7 +676,7 @@ cannot get an antiforgery token, so the app sends it without one and the worker 
 
 ## Keeping every note on the device
 
-Offline reading keeps only what was read. A device whose session was started with "keep me signed in" also keeps a
+The service worker keeps no notes (since #245). A device whose session was started with "keep me signed in" keeps a
 copy of **every** active note (every kind: notes, todo lists, quick notes, habits, budgets; never the archive, the
 trash or any file), so that after a sudden loss of connection every note is there, not only those opened lately. The
 page keeps it (`src/maple-web/src/lib/noteCopy.ts`) in its own IndexedDB database, `maple-notes-copy`: each note
@@ -700,16 +704,17 @@ ask for a refresh, has reached them all.
 and trash, with kinds, tags including nested ones, labels, days, cursors and searches), a note by ID, the daily note of
 a day, the calendar, and the tag and label counts. The server is asked first, as always. Once a device holds a
 complete copy, such a read waits at most 4 s (a search 10 s, since the server scans notes for it) and then the copy
-answers, as it does when the request fails, a proxy answers for the server (502-504, 520-530), or the service worker
-answers from one of its saved reads (which may be older or lack notes). After a failure, and for 15 s after the worker
-answered any request from its saved copies (a new page learns that from its first requests, such as the sign-in
-status), reads go straight to the copy until the browser reports it is online again, so an offline start does not wait
+answers, as it does when the request fails or a proxy answers for the server (502-504, 520-530). After a failure, and
+for 15 s after the worker answered any request from its saved copies (a new page learns that from its first requests,
+such as the sign-in status), reads go straight to the copy until the browser reports it is online again, so an offline start does not wait
 on each list. `lib/copyQuery.ts` answers
 the way the server does: newest first and then by ID, the same filters (labels set to hide notes stay out of Home and
 Quick notes while labels are on) and cursors in the server's own format (`base64url("{ticks}.{id:N}")`), so a list
 that began online continues offline and the other way round. The answers then go through the same merge with the
 outbox as the server's, so changes not sent yet show in them. The page shows the offline notice while the copy
-answers. Reads it cannot answer (the archive, the trash, an archived note) fall back to the saved reads as before.
+answers. Reads it cannot answer (the archive, the trash, an archived note) need the server: since #245 the worker no
+longer keeps recently read lists, so they fail offline, and so does every read on a device whose copy is switched off
+or not complete yet.
 
 **Showing the copy first.** The page does not wait for those reads either: with a complete copy, each query that the
 copy can answer (`lib/copyFirst.ts`, used by `lib/queries.ts`, `lib/daily.ts`, the calendar and Home's writing stats)
@@ -717,10 +722,12 @@ starts the read above and, at the same time, asks the copy alone (`api.fromCopy`
 merge, through `answerFromCopy` in `lib/offlineReads.ts`). When the copy answers first and the query has nothing to show
 yet, its answer goes into the query cache, marked as old, while the read goes on; the server's answer then replaces it
 like any refresh (stale while revalidate). So a start shows the notes as soon as IndexedDB has read them, not after the
-first round trip. The copy's early answer does not count as offline: it shows no offline notice and does not make saves
-keep changes at once; only the read itself, when it fails or runs out of time, does that as before. The early answer is
-never applied after the server's, nor over anything already shown (a refresh keeps the shown answer until the server's
-comes, without reading the copy). An infinite list puts in only the copy's first page and asks for its next page only
+first round trip. The copy's early answer does not count as offline: it shows no offline notice; only the read
+itself, when it fails or runs out of time, does that as before. The early answer is never applied after the server's,
+nor over anything already shown (a refresh keeps the shown answer until the server's comes, without reading the copy),
+with one exception: for `KEPT_FRESH_MS` (2 s) after a change was kept on this device (`noteKeptChange`), a refresh also
+shows the copy's answer at once (never over a list showing more than its first page), so a new note or an edit shows in
+the lists even while the server takes its time. An infinite list puts in only the copy's first page and asks for its next page only
 once the server's first page is in (`NoteList` waits while the list is still fetching, and never cancels that fetch), so
 the next page always continues from the cursor of the page that is shown. Devices without a complete copy, and reads the
 copy cannot answer, get no early answer and wait for the server as before.
@@ -736,49 +743,55 @@ write checks, inside its transaction, that the copy still belongs to the account
 **Storage.** The first download asks the browser to keep the site's data under storage pressure
 (`navigator.storage.persist()`; Safari otherwise clears a site's storage after weeks without use). Settings says when
 the browser declined. A write refused for lack of room (`QuotaExceededError`) keeps what was saved and shows a message
-in Settings; the copy answers reads only once it has been complete, so a device that never had room for it keeps
-using the saved reads. Its size is shown from the length of the stored JSON, an approximation of what the browser
+in Settings; the copy answers reads only once it has been complete, so a device that never had room for it reads only
+from the server. Its size is shown from the length of the stored JSON, an approximation of what the browser
 uses.
 
-## Writing offline
+## Saving: every change kept on the device first
 
-On a device that keeps notes for offline reading, a new note or new text for a note that cannot reach the server is
-kept in the page's IndexedDB (`maple-notes-outbox`, `src/maple-web/src/lib/outbox.ts`) and the save succeeds. This covers
-every save the outbox can keep: Home and daily notes, todo lists, quick notes, habits, edits, ticked items and habit
-marks (all go through `createNote`/`updateNote` in `lib/api.ts`, `saveOrKeep`), and pinning, unpinning, archiving,
-unarchiving, moving to the trash and restoring (`patchNote` with the note as shown, see "Switches" below). Other
-changes (kinds, labels, files, deleting for good, emptying the trash) still need the server. A save never waits for
-ever:
+Since #245 saving is local-first on a device that keeps notes (a session started with "keep me signed in"): every save
+is written to the page's IndexedDB outbox (`maple-notes-outbox`, `src/maple-web/src/lib/outbox.ts`) at once and the save
+succeeds; the screen never waits for the network. This covers Home and daily notes, todo lists (new lists, ticked,
+added and reordered items), quick notes, habits and habit marks, budgets, edits (all through `createNote`/`updateNote`
+in `lib/api.ts`, `saveOrKeep` in `lib/api/saving.ts`), and pinning, unpinning, archiving, unarchiving, moving to the
+trash and restoring (`patchNote` with the note as shown, see "Switches" below). The note shows **Not saved yet** until
+the server has it. Every read, from the server or from the copy of every note, merges the outbox in
+(`withPendingChanges`, and `pendingNote` for a note by ID, so a note written here opens before the server has it); the
+copy of every note itself stays a mirror of what the server holds and refreshes after each confirmed send.
 
-- **Known to be unreachable**: while the offline notice shows (the browser is offline, or the notes shown are saved
-  copies: the service worker marked an answer `X-Maple-Offline`, or the copy of every note answered), or a request found
-  the server unreachable within the last `UNREACHABLE_MS` (15 s; `serverKnownUnreachable` in `lib/offlineReads.ts`), the
-  change is kept at once, without a request. Any answer from the server itself ends that state.
-- **Otherwise** the save is sent and waits at most `WRITE_WAIT_MS` (5 s, antiforgery token included; the fetch is
-  cancelled then, since hung sockets use up Chromium's six per host). No answer by then, or an unreachable answer (no
-  answer at all, or 502-504 and Cloudflare's 520-530 from a proxy: `isUnreachable`, the same statuses as reads), keeps
-  the change and marks the server unreachable. Other refusals fail the save as before.
-- A session that keeps nothing on the device fails such a save with "Cannot reach the server" after
-  `WRITE_GIVE_UP_MS` (30 s) instead.
-- After a save the editors refresh the lists (`useInvalidateNotes`, `lib/queries.ts`) and wait for that at most
-  `REFRESH_WAIT_MS` (2 s). Reads under the lists' query key that the device has no copy of (the reminders) wait at most
-  `COPY_WAIT_MS`, fail at once while the server is known to be unreachable and are not retried then, so a composer
-  never keeps spinning on a refresh after the change itself was saved or kept.
+- **Sending.** `saveOrKeep` asks the sender to run at once (`syncNow`), so online a change normally reaches the server
+  within a second. One round runs at a time; a save made during a round makes that round go once more at its end, unless
+  the server could not be reached. Rounds also start when the app opens, when the browser reports it is online, when the
+  app is shown or focused again, and every 30 s while anything waits (`lib/outboxSync.ts`).
+- **Text is checked first.** A note longer than the server's limit (100,000 characters) is refused before it is kept,
+  so the person still has it in front of them.
+- **Changes only the server can make** (kinds, labels, deleting for good, a reminder) still go to the server; for a note
+  with a change waiting here they first wait, at most `SETTLE_WAIT_MS` (5 s), for the outbox to send it (`settle`), so
+  the server has the note.
+- **After a save** the editors refresh the lists (`useInvalidateNotes`, `lib/queries.ts`) and wait at most
+  `KEPT_REFRESH_WAIT_MS` (300 ms) right after a kept change (else `REFRESH_WAIT_MS`, 2 s); the lists show the change
+  from the copy at once (above). Reads under the lists' query key that the device has no copy of (the reminders) wait
+  at most `COPY_WAIT_MS`, fail at once while the server is known to be unreachable and are not retried then.
+- **A session that keeps nothing on the device** saves to the server as before, failing with "Cannot reach the server"
+  after `WRITE_GIVE_UP_MS` (30 s) at most; it has no outbox and no copy.
 
-A save that timed out may still have reached the server, so neither kind of change can be applied twice: the entry
+A send that timed out may still have reached the server, so neither kind of change can be applied twice: the entry
 records that text as `unsure` (kept like the text, encrypted for end-to-end accounts). Each note has at most one
 waiting change:
 
-- **A new note** gets its ID in the browser (a UUID version 7) and keeps it; the first attempt sends it with that ID
-  too (`POST /api/v1/notes` takes an optional `id` for every account, and answers a note the account already has with
-  that note, unchanged, and 200 instead of 201). The outbox sends it through `POST /api/v1/notes/import`, which keeps the
+- **A new note** gets its ID in the browser (a UUID version 7) and keeps it (`POST /api/v1/notes` also takes an
+  optional `id` and answers a note the account already has with that note, 200 instead of 201; a session that keeps
+  nothing here uses it). The outbox sends it through `POST /api/v1/notes/import`, which keeps the
   ID and the time it was written and does nothing for a note the account already has, so a send whose answer was lost
   does not add it twice. When the server already has it with the `unsure` text and the note was edited here since, the
   newer text follows as an edit of the server's version. A daily note keeps its day unless another device started that
   day's note meanwhile, and then becomes an ordinary note.
-- **New text for an existing note** records the note's `updatedAtUtc` as the page last saw it, and is sent with `PUT
-  /api/v1/notes/{id}` and that value as `expectedUpdatedAtUtc`. The server refuses it with 409 when the note has been
-  edited since. The app then fetches the note: if it already has this text (our own earlier send whose answer was
+- **New text for an existing note** is sent with `PUT /api/v1/notes/{id}`. Text whose edits were all made while the
+  server was not known to be unreachable (no offline notice, no failure within `UNREACHABLE_MS`; `madeOnline` on the
+  entry) is sent without a version, so the last save wins, as saving online always did (owner decision). Text with any
+  edit made offline records the note's `updatedAtUtc` as the page last saw it (or, when this device's own earlier send
+  was confirmed after the page last read the note, the version that send got back) and is sent with that value as
+  `expectedUpdatedAtUtc`. The server refuses it with 409 when the note has been edited since. The app then fetches the note: if it already has this text (our own earlier send whose answer was
   lost), nothing more is done; if it has the `unsure` text (our own earlier send, edited again here since), the new text
   is sent again as an edit of that version; otherwise the text is saved as a separate new note, so neither version is
   lost, and the app says so. A note deleted meanwhile (404) gets the same treatment.
@@ -801,9 +814,9 @@ in, including the archive and the trash, which are not read offline, and `withPe
 it now belongs in, looking it up in the copy of every note. Restoring from the archive or the trash offline therefore
 works only while that list is still loaded.
 
-The app sends waiting changes while it is open and the account's notes can be read (the shell is shown): at once, when
-the browser reports it is online, when the app is shown again, after a save of a note that has a waiting change, and
-every 30 seconds while anything waits. Each request of a send waits at most `SEND_WAIT_MS` (20 s). A failure to reach the server, a server error, a full account or a session
+The app sends waiting changes while it is open and the account's notes can be read (the shell is shown), as listed
+above. Each request of a send waits at most `SEND_WAIT_MS` (20 s); one that gets no answer marks the server unreachable
+for reads too. A failure to reach the server, a server error, a full account (said once, in a message) or a session
 that must sign in again stops the round and leaves the changes for the next one; any other refusal drops that change
 and shows the server's message. The note lists show waiting changes on the notes they belong to, and new notes at
 the top of the first page of the lists they belong in, marked "Not saved yet".
