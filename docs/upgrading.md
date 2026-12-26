@@ -22,6 +22,12 @@ Database migrations run automatically at startup, after an automatic backup.
 
 ## Notes for each version
 
+### From 1.34.0 to 1.34.1
+
+Nothing to do: there are no migrations, new tables, settings or API changes. The container image now runs on Ubuntu
+26.04 (OpenSSL 3.5) instead of Ubuntu 24.04; the data volume, the key volume and the stack files stay as they are. If
+the new version does not start, go back to `ghcr.io/supunsarachitha/maplenotes:v1.34.0` and open an issue.
+
 ### From 1.33 to 1.34
 
 Nothing to do: there are no migrations, new tables, settings or API changes. Both changes are in the web app: a device
