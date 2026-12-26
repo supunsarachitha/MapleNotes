@@ -20,7 +20,7 @@ export {
   refreshAntiforgeryToken,
   request,
 } from "./api/request";
-export { SEND_WAIT_MS, WRITE_GIVE_UP_MS, WRITE_WAIT_MS, onSyncRequest, syncNow } from "./api/saving";
+export { SEND_WAIT_MS, SETTLE_WAIT_MS, WRITE_GIVE_UP_MS, onSyncRequest, syncNow } from "./api/saving";
 export { copyFetcher, type NoteChanges, type NoteListParams } from "./api/notes";
 export { uploadAttachment } from "./api/attachments";
 
@@ -72,7 +72,10 @@ export const outboxSender: Sender = {
   async update(entry: OutboxEntry, content: string): Promise<Note> {
     const mood = await openMoodFromDevice(entry.noteId, entry);
     const fields = await encodeNoteUpdate(entry.noteId, content, mood);
-    const body = { ...fields, attachmentIds: entry.attachmentIds, expectedUpdatedAtUtc: entry.baseUpdatedAtUtc };
+    // Text written online is saved as it always was: the last save wins. Text written offline is sent with the version
+    // it was made to, and the server refuses it if the note changed meanwhile (lib/outbox.ts keeps it as a new note).
+    const version = entry.madeOnline ? {} : { expectedUpdatedAtUtc: entry.baseUpdatedAtUtc };
+    const body = { ...fields, attachmentIds: entry.attachmentIds, ...version };
     return changes(await decodeNote(await request<NoteWire>("PUT", `/api/v1/notes/${entry.noteId}`, body, true, true, SEND_WAIT_MS)));
   },
   async current(noteId: string): Promise<Note | null> {

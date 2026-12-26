@@ -3,9 +3,13 @@
 //
 // - The app itself: the page, its scripts, styles and icons, saved when the worker installs and replaced by each new
 //   version, so the app opens without a connection.
-// - What the signed-in account last read: the sign-in status, note lists, tags and labels, exactly as the server sent
-//   them (still encrypted for end-to-end accounts), and for end-to-end accounts what unlocking needs (the password
-//   settings and the wrapped key), so the password still opens the notes offline.
+// - What starting the app needs: the sign-in status and the account's encryption settings, exactly as the server sent
+//   them, and for end-to-end accounts what unlocking needs (the password settings and the wrapped key), so the
+//   password still opens the notes offline.
+//
+// The notes themselves are not kept here: the page keeps a copy of every note in IndexedDB (lib/noteCopy.ts), and
+// offline reads come only from that copy. Workers before #245 also kept the note lists, tags and labels last read; a
+// new worker deletes those when it activates (`dropSavedNoteReads`).
 //
 // Reads always go to the server first; a saved copy is used when the request fails, takes longer than NETWORK_WAIT_MS
 // (a network that neither answers nor fails: a VPN or private DNS with no way out, Wi-Fi without internet), or a proxy
@@ -19,9 +23,6 @@ export const SHELL_CACHE_PREFIX = "maple-app-";
 
 /** Set on a response answered from a saved copy, so the page can say it is showing one. */
 export const OFFLINE_HEADER = "X-Maple-Offline";
-
-/** Most saved reads; the oldest go first. */
-export const MAX_SAVED_READS = 300;
 
 /** How long a request that has a saved copy may take before the saved copy answers instead. */
 export const NETWORK_WAIT_MS = 3_500;
@@ -44,8 +45,14 @@ const OWNER_KEY = "/__maple-offline/owner";
 const PRELOGIN_KEY = "/__maple-offline/prelogin";
 const STATUS_KEY = "/api/v1/auth/status";
 
-/** Reads worth keeping. Anything else under /api/v1 (files, the session's secret, administration) is never kept. */
-const SAVED_READS = ["/api/v1/notes", "/api/v1/tags", "/api/v1/labels", "/api/v1/account/e2ee", "/api/v1/account/encryption"];
+/**
+ * Reads worth keeping: what starting and unlocking the app needs. Anything else under /api/v1 (notes, files, the
+ * session's secret, administration) is never kept.
+ */
+const SAVED_READS = ["/api/v1/account/e2ee", "/api/v1/account/encryption"];
+
+/** Reads that workers before #245 kept (note lists, single notes, tags, labels); deleted when this one activates. */
+const OLD_NOTE_READS = ["/api/v1/notes", "/api/v1/tags", "/api/v1/labels"];
 
 /** Requests after which nothing may stay on the device. */
 /** The session's secret: never kept, but failed at once while the server cannot be reached (end-to-end start-up). */
@@ -133,9 +140,6 @@ export function apiKind(request: Request, origin: string): ApiKind | null {
   if (request.method !== "GET") return null;
   if (path === "/api/v1/auth/status") return "status";
   if (path === SESSION_KEY) return "session-key";
-  // Searches are left out: each one is a new address, and they would push out the lists that were read. The versions
-  // list only serves to bring the page's copy of every note up to date, so an old one is no use.
-  if (url.searchParams.has("q") || path === "/api/v1/notes/versions") return null;
   return SAVED_READS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`)) ? "read" : null;
 }
 
@@ -170,12 +174,20 @@ async function save(deps: OfflineDeps, owner: Owner, key: string, response: Resp
   const cache = await deps.caches.open(DATA_CACHE);
   if (!sameOwner(owner, await readOwner(cache))) return;
   await cache.put(key, response);
-  const keys = (await cache.keys()).filter((request) => {
+}
+
+/**
+ * Deletes the note lists, notes, tags and labels that workers before #245 saved, keeping what starting and unlocking
+ * the app needs (the status, the owner, the password settings, the encryption settings). Offline, the notes come from
+ * the page's copy of every note, which this worker leaves alone. Run when the worker activates.
+ */
+export async function dropSavedNoteReads(deps: Pick<OfflineDeps, "caches">): Promise<void> {
+  if (!(await deps.caches.keys()).includes(DATA_CACHE)) return;
+  const cache = await deps.caches.open(DATA_CACHE);
+  for (const request of await cache.keys()) {
     const path = new URL(request.url).pathname;
-    return path !== OWNER_KEY && path !== PRELOGIN_KEY && path !== STATUS_KEY;
-  });
-  // Cache keys keep the order entries were last written in, so the first ones are the least recently read.
-  for (const old of keys.slice(0, Math.max(0, keys.length - MAX_SAVED_READS))) await cache.delete(old);
+    if (OLD_NOTE_READS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) await cache.delete(request);
+  }
 }
 
 async function handleStatus(request: Request, deps: OfflineDeps): Promise<Response> {
@@ -209,6 +221,7 @@ async function handleStatus(request: Request, deps: OfflineDeps): Promise<Respon
   return response;
 }
 
+/** The account's encryption settings and wrapped key: kept for the owner, so the app starts and unlocks offline. */
 async function handleRead(request: Request, deps: OfflineDeps): Promise<Response> {
   const cache = await deps.caches.open(DATA_CACHE);
   const owner = await readOwner(cache);

@@ -289,12 +289,13 @@ reading saved copies, which happens whenever the server cannot be reached, even 
   (usually within a second). This is not being offline, so the note at the top does not show for it.
 - Turn this off, or see when the copy was last updated, how many notes it holds and how much space it takes, in
   **Settings → Notes & files → Offline** (**Update now** brings it up to date at once). The switch is for this device
-  only. Turning it off deletes the copy; the app then keeps only what you read recently, as before.
-- You can write new notes, todo lists, quick notes and daily notes, edit notes, tick items and mark habits while
-  offline. These changes are kept on this device, marked **Not saved yet**, and saved by themselves once the server can
-  be reached again, while the app is open. While the note at the top shows, saving keeps them at once; otherwise a save
-  waits at most about 5 seconds for the server (in airplane mode some phones neither connect nor fail) and then keeps
-  the change. Each one is saved once, even if the server got it before the connection dropped.
+  only. Turning it off deletes the copy; notes then need a connection to open.
+- **Saving is instant.** Every change you make (new notes, todo lists, quick notes and daily notes, edits, ticked
+  items, habit marks, budgets) is kept on this device at once and sent to your server in the background, in the order
+  you made it, so saving never waits for the network, online or offline. Until the server has a change, the note shows
+  **Not saved yet**; online that usually lasts less than a second. Offline, changes wait and are saved by themselves
+  once the server can be reached again, while the app is open. Each one is saved once, even if the server got it before
+  the connection dropped.
 - Pinning, unpinning, archiving, moving to the trash and restoring work offline too: the note moves at once (a pinned
   note to the top, an archived or trashed one off Home) and the change is saved later, in the order you made it. If the
   note was also pinned, archived or trashed on another device meanwhile, your most recent change wins. Restoring from
@@ -303,7 +304,8 @@ reading saved copies, which happens whenever the server cannot be reached, even 
 - Labels, opening the archive or the trash, emptying the trash, deleting for good and adding files still need a
   connection.
 - If a note you edited offline was also changed on another device in the meantime, nothing is overwritten: your
-  version is saved as a separate note, next to the other one, and the app tells you.
+  version is saved as a separate note, next to the other one, and the app tells you. Edits made while online work as
+  they always did: the last one saved wins.
 - With end-to-end encryption, the saved copies stay encrypted. When the app opens offline, enter your password to unlock
   them; it is checked on this device. Searching opens them in memory only.
 - A device that stays away from the server longer than the sign-in lasts (30 days after you last used the app, unless
@@ -311,7 +313,7 @@ reading saved copies, which happens whenever the server cannot be reached, even 
   are deleted then; changes not saved yet are kept and saved after you sign in. Another account signing in, or a
   change of encryption, deletes them too.
 - Signing out deletes the saved copies, and any changes not saved yet (the app asks first). A session without **Keep me
-  signed in** saves nothing, so use that on a shared computer.
+  signed in** keeps nothing on the device and saves straight to the server, so use that on a shared computer.
 - The app waits a few seconds for your server, then opens the saved copies. That also covers a phone whose network
   neither works nor fails (a VPN or private DNS app that stays on in airplane mode, or Wi-Fi without internet), and a
   server whose proxy answers with an error page or its own sign-in page. If nothing is saved and the server does not

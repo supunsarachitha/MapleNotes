@@ -1,12 +1,24 @@
 import { useSyncExternalStore } from "react";
 
-// What the page knows about being offline. The service worker answers reads from the copies it saved when the server
-// cannot be reached (src/sw/offline.ts) and marks those answers, so the page can say that it is showing saved notes
-// and that changes cannot be saved, even when the browser believes it is online (a server that is down, a captive
-// portal).
+// What the page knows about being offline. The service worker answers the sign-in status (and what unlocking needs)
+// from the copies it saved when the server cannot be reached (src/sw/offline.ts) and marks those answers, and the page
+// answers notes from its copy of every note (lib/noteCopy.ts), so it can say that it is showing saved notes even when
+// the browser believes it is online (a server that is down, a captive portal).
 
 /** The header the service worker sets on an answer from a saved copy (OFFLINE_HEADER in src/sw/offline.ts). */
 const SAVED_HEADER = "X-Maple-Offline";
+
+/** The service worker's saved reads (DATA_CACHE in src/sw/offline.ts). */
+const WORKER_READS = "maple-offline-data";
+
+/**
+ * Deletes what the service worker saved for starting the app offline (the session ended: a read got 401). The worker
+ * no longer sees note reads, so the page tells it this way; the next status read would otherwise do it.
+ */
+export async function forgetWorkerReads(): Promise<void> {
+  if (typeof caches === "undefined") return;
+  await caches.delete(WORKER_READS).catch(() => false);
+}
 
 /** Opens a page from the server past the service worker (ONLINE_PARAM in src/sw/offline.ts). */
 export const ONLINE_PARAM = "maple-online";

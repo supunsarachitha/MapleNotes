@@ -9,10 +9,9 @@ use), then 2.
 
 Features most note apps have.
 
-1. **Offline use.** A device that stays signed in keeps every active note and searches them offline, and new notes and
-   edits made offline are saved once the server can be reached again, as are pinning, archiving, moving to the trash
-   and restoring. Files (pictures included), labels, reading the archive and the trash, and deleting for good still need
-   a connection.
+1. **Offline use.** A device that stays signed in keeps every active note and searches them offline, and every change
+   is kept on the device first and sent in the background (pinning, archiving, the trash included). Files (pictures
+   included), labels, reading the archive and the trash, and deleting for good still need a connection.
 2. **Reminders and due dates.** Todo lists and habits have no reminder or due date, and todo items have no due date.
    (Notes and quick notes have reminders, sent as notifications, since 1.20.)
 

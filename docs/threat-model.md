@@ -143,30 +143,35 @@ A lost or stolen phone or laptop, or a shared computer.
 - **Without a live session,** the browser holds nothing useful, unless the session was started with "keep me signed
   in" and ended without this browser noticing (see offline reading below). The key saved in IndexedDB is sealed with a
   secret that exists only in the session, and API responses are sent with `Cache-Control: no-store`.
-- **Offline reading:** on a device whose session was started with "keep me signed in", the service worker keeps the
-  notes read recently, as the server sent them, so they open without a connection
-  ([architecture.md](architecture.md#offline-reading)). Signing out on the device, or the device seeing that the session
-  ended, deletes them; a session ended elsewhere (expiry, "sign out everywhere", a password change) is only seen once
+- **Offline reading:** on a device whose session was started with "keep me signed in", the page keeps a copy of the
+  notes in IndexedDB (below) and the service worker keeps what starting and unlocking the app needs (the sign-in
+  status, the encryption status, and for end-to-end accounts the password settings and the wrapped key), so the app
+  opens without a connection ([architecture.md](architecture.md#offline-reading)). Since #245 the worker keeps no notes
+  itself; a new worker deletes the recently read lists earlier versions kept. Signing out on the device, or the device
+  seeing that the session ended, deletes them; a session ended elsewhere (expiry, "sign out everywhere", a password change) is only seen once
   the device reaches the server again. Until then:
   - For accounts that are off or encrypted at rest, those notes are readable in plain text by whoever opens the
     browser's storage.
   - For end-to-end accounts they stay encrypted, but the device also holds the wrapped key and the Argon2id parameters,
     so whoever has it can guess the password offline, as someone with the server's data can. A strong password is the
     defence.
-  - Unless turned off for the device (Settings → Notes & files → Offline), such a device also keeps a copy of **every**
-    active note, not only those read recently, in IndexedDB ([architecture.md](architecture.md#keeping-every-note-on-the-device)),
+  - Unless turned off for the device (Settings → Notes & files → Offline), such a device keeps a copy of **every**
+    active note in IndexedDB ([architecture.md](architecture.md#keeping-every-note-on-the-device)),
     exactly as the server sent it: in plain text for accounts that are off or encrypted at rest, as ciphertext for
     end-to-end accounts (notes still being converted to end-to-end are left out until they are), which open the notes
     only in memory after unlocking (searches included). Someone who gets
-    hold of the unlocked device's storage therefore gets the whole account's text, not a recent part of it. The archive,
+    hold of the unlocked device's storage therefore gets the whole account's text. The archive,
     the trash and files are not copied. The same events delete it: signing out (before the request is sent), another
     account, a change of mode, a 401, turning the switch off.
-  - Notes written or edited offline wait on the device under the same rules until they are sent
-    ([architecture.md](architecture.md#writing-offline)): in plain text for accounts that are off or encrypted at
+  - Every change (new notes, edits, ticks, habit marks, pinning, archiving, the trash) is written to the device first
+    and waits there under the same rules until the server confirms it, normally within a second when online
+    ([architecture.md](architecture.md#saving-every-change-kept-on-the-device-first)): in plain text for accounts that are off or encrypted at
     rest, encrypted for the note for end-to-end accounts. Signing out deletes them too, after asking.
-  - A session without "keep me signed in", the right choice on a shared computer, keeps nothing.
-  - The saved copies also answer when the server is slow (over 3.5 s) or a proxy answers with an error or a redirect
-    elsewhere. Those answers are never kept, and a real 401 still deletes the copies; someone who can make the server
+  - A session without "keep me signed in", the right choice on a shared computer, keeps nothing: its saves go straight
+    to the server, as before.
+  - The saved copies also answer when the server is slow (over 3.5 s for the worker's, 4 s for the note copy) or a
+    proxy answers with an error or a redirect elsewhere. Those answers are never kept, and a real 401 on a note read
+    still deletes the copies; someone who can make the server
     unreachable can keep a device on its saved copies, which it holds anyway.
 - **Left behind:**
   - Files viewed before an account switched to end-to-end encryption can remain in the browser's HTTP cache, in

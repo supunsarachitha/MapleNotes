@@ -5,9 +5,21 @@ import { loadLocalKey } from "../crypto/keystore";
 import { EXPORT_PREFIX, exportResponse, registerExport } from "./exportStream";
 import { MEDIA_PREFIX, serveAttachment, type Opened, type Unlocked } from "./media";
 import { notificationFor, readPayload } from "./notify";
-import { apiKind, dropOldShells, handleApi, handleShell, isShellRequest, NOTE_COPY_DB, saveShell, type OfflineDeps, type Shell } from "./offline";
+import {
+  apiKind,
+  dropOldShells,
+  dropSavedNoteReads,
+  handleApi,
+  handleShell,
+  isShellRequest,
+  NOTE_COPY_DB,
+  saveShell,
+  type OfflineDeps,
+  type Shell,
+} from "./offline";
 
-// The app's service worker: keeps the app and what the account last read for offline reading (see offline.ts),
+// The app's service worker: keeps the app and what starting it needs for offline use (see offline.ts; the notes are
+// kept by the page, lib/noteCopy.ts),
 // decrypts end-to-end files for the page (see media.ts) and streams exports built in the browser to disk (see
 // exportStream.ts). Every other request goes to the network untouched.
 
@@ -35,7 +47,8 @@ worker.addEventListener("install", (event) =>
   event.waitUntil(saveShell(shell, offline).then(() => worker.skipWaiting())),
 );
 worker.addEventListener("activate", (event) =>
-  event.waitUntil(dropOldShells(shell, offline).then(() => worker.clients.claim())),
+  // Earlier workers' files and the note reads they saved go; the page's copy of every note answers offline reads.
+  event.waitUntil(Promise.all([dropOldShells(shell, offline), dropSavedNoteReads(offline).catch(() => undefined)]).then(() => worker.clients.claim())),
 );
 
 // The page shares its unlocked key when it unlocks, and asks the worker to forget it on sign-out.

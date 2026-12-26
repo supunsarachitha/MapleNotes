@@ -20,16 +20,7 @@ import { ApiError } from "../apiError";
 import { calendarFromCopy, labelsFromCopy, listFromCopy, tagsFromCopy } from "../copyQuery";
 import { copyUsable, readCopy, type CopyFetcher } from "../noteCopy";
 import { answerFromCopy, MISSING, readWithCopy, SEARCH_WAIT_MS, type OpenedCopy } from "../offlineReads";
-import {
-  canKeepOffline,
-  hasPendingChange,
-  keepEdit,
-  keepNewNote,
-  keepSwitch,
-  pendingDailyNote,
-  withPendingChanges,
-  type Switches,
-} from "../outbox";
+import { canKeepOffline, keepEdit, keepNewNote, keepSwitch, pendingDailyNote, pendingNote, withPendingChanges, type Switches } from "../outbox";
 import {
   decodeLabels,
   decodeNote,
@@ -45,7 +36,7 @@ import {
   tagFilterParams,
 } from "../noteCrypto";
 import { request, query } from "./request";
-import { saveOrKeep, changes, syncNow } from "./saving";
+import { saveOrKeep, changes, settle } from "./saving";
 
 // The server cannot read end-to-end notes, so for an account with such notes the browser searches: it scans pages of
 // notes, as the server's own search does, and returns the matches with the cursor to continue from.
@@ -59,7 +50,8 @@ const notesInCopy = (params: NoteListParams) => async (copy: OpenedCopy) =>
   listFromCopy(await copy.notes(), params, { labels: copy.labels, labelsOn: copy.labelsOn }) ?? MISSING;
 const calendarInCopy = (from: string, to: string, timeZone: string, kinds: NoteKind[]) => async (copy: OpenedCopy) =>
   calendarFromCopy(await copy.notes(), from, to, timeZone, kinds);
-const noteInCopy = (id: string) => async (copy: OpenedCopy) => (await copy.note(id)) ?? MISSING; // archived notes are not in the copy
+// Archived notes are not in the copy; a note written here and not sent yet is answered from the change kept for it.
+const noteInCopy = (id: string) => async (copy: OpenedCopy) => (await pendingNote(id, (await copy.note(id)) ?? undefined)) ?? MISSING;
 const labelsInCopy = (kinds?: NoteKind[]) => async (copy: OpenedCopy) => labelsFromCopy(copy.labels, await copy.notes(), kinds);
 const dailyInCopy = (date: string) => async (copy: OpenedCopy) => {
   const note = (await copy.notes()).find((candidate) => candidate.dailyDate === date);
@@ -162,7 +154,19 @@ export interface NoteListParams {
   q?: string;
 }
 
-/** What PATCH /api/v1/notes/{id} can change; omitted fields stay as they are. */
+/** The longest note the server accepts (NoteService.MaxContentLength). */
+export const MAX_CONTENT_LENGTH = 100_000;
+
+/**
+ * Refuses text the server would refuse for its length before it is kept on this device: kept, it would be refused
+ * later, in the background, and the person would no longer have it in front of them.
+ */
+function checkLength(content: string): void {
+  if (content.length <= MAX_CONTENT_LENGTH) return;
+  const message = `A note can be at most ${MAX_CONTENT_LENGTH.toLocaleString("en-US")} characters long.`;
+  throw new ApiError(400, { title: message, status: 400, errors: { content: [message] } });
+}
+
 /** The switches of a change, when it changes nothing else (only those can be kept offline); null otherwise. */
 function onlySwitches(patch: NoteChanges): Switches | null {
   const { isPinned, isArchived, isTrashed, ...rest } = patch;
@@ -196,16 +200,19 @@ export const notesApi = {
     options: { isPinned?: boolean; kind?: NoteKind; dailyDate?: string; mood?: NoteMood | null; labelIds?: string[] } = {},
   ): Promise<Note> {
     const { isPinned = false, kind = "Note", dailyDate, mood, labelIds } = options;
+    checkLength(content);
     // The note's ID is chosen here and sent with it: the server answers a second send of it with the note it already
     // has, so a send whose answer was lost, sent again later from the outbox, does not add the note twice.
     const id = uuidv7();
-    const fields = await encodeNewNote(content, kind, mood, id);
     const labels = labelIds && labelIds.length > 0 ? { labelIds } : {};
     return saveOrKeep(
-      async (timeoutMs) =>
-        changes(await decodeNote(await request<NoteWire>("POST", "/api/v1/notes", { ...fields, attachmentIds, isPinned, kind, dailyDate, ...labels }, true, true, timeoutMs))),
-      // Kept on this device and sent later, when the server cannot be reached (lib/outbox.ts).
-      (sent) => keepNewNote(content, attachmentIds, options, sent ? { id } : undefined),
+      async (timeoutMs) => {
+        const fields = await encodeNewNote(content, kind, mood, id);
+        const body = { ...fields, attachmentIds, isPinned, kind, dailyDate, ...labels };
+        return changes(await decodeNote(await request<NoteWire>("POST", "/api/v1/notes", body, true, true, timeoutMs)));
+      },
+      // Kept on this device at once and sent in the background (lib/outbox.ts).
+      () => keepNewNote(content, attachmentIds, options, id),
     );
   },
 
@@ -281,9 +288,10 @@ export const notesApi = {
     return readWithCopy(
       async (timeoutMs) => {
         try {
-          return await decodeNote(await request<NoteWire>("GET", `/api/v1/notes/${id}`, undefined, true, true, timeoutMs));
+          return await pendingNote(id, await decodeNote(await request<NoteWire>("GET", `/api/v1/notes/${id}`, undefined, true, true, timeoutMs)));
         } catch (error) {
-          if (error instanceof ApiError && error.status === 404) return null;
+          // Not on the server (yet): a note written here is sent in the background.
+          if (error instanceof ApiError && error.status === 404) return pendingNote(id);
           throw error;
         }
       },
@@ -315,43 +323,41 @@ export const notesApi = {
    * has not been edited elsewhere meanwhile (lib/outbox.ts).
    */
   async updateNote(id: string, content: string, attachmentIds: string[], seen?: Note, mood?: NoteMood | null): Promise<Note> {
-    // A note with a change still waiting here gets this one queued behind it, so they reach the server in order.
-    if (seen && (await hasPendingChange(id))) {
-      const kept = await keepEdit(seen, content, attachmentIds, mood);
-      void syncNow();
-      return kept;
-    }
-    // End-to-end notes that can have a mood always send one, so requests do not show which notes have one.
-    const sentMood = mood === undefined && readsEndToEnd() && seen && moodAllowed(seen.kind) ? (seen.mood ?? null) : mood;
-    const fields = await encodeNoteUpdate(id, content, sentMood);
+    checkLength(content);
     return saveOrKeep(
-      async (timeoutMs) => changes(await decodeNote(await request<NoteWire>("PUT", `/api/v1/notes/${id}`, { ...fields, attachmentIds }, true, true, timeoutMs))),
-      seen ? (sent) => keepEdit(seen, content, attachmentIds, mood, sent) : null,
+      async (timeoutMs) => {
+        // End-to-end notes that can have a mood always send one, so requests do not show which notes have one.
+        const sentMood = mood === undefined && readsEndToEnd() && seen && moodAllowed(seen.kind) ? (seen.mood ?? null) : mood;
+        const fields = await encodeNoteUpdate(id, content, sentMood);
+        return changes(await decodeNote(await request<NoteWire>("PUT", `/api/v1/notes/${id}`, { ...fields, attachmentIds }, true, true, timeoutMs)));
+      },
+      // Kept on this device at once, behind any change already waiting for the note, and sent in the background.
+      seen ? () => keepEdit(seen, content, attachmentIds, mood) : null,
     );
   },
 
   /**
    * Changes a note's pinning, archiving, trash, kind or labels. With `seen` (the note as it was shown), pinning,
-   * archiving and the trash are kept on this device when the server cannot be reached, like a save (`saveOrKeep`), and
-   * sent later in the order they were made; the most recent change wins (lib/outbox.ts). Kinds and labels still need
-   * the server.
+   * archiving and the trash are saved like an edit (`saveOrKeep`): kept on this device at once and sent in the
+   * background in the order they were made; the most recent change wins (lib/outbox.ts). Kinds and labels still need
+   * the server, after this device has sent what it keeps for the note.
    */
   async patchNote(id: string, patch: NoteChanges, seen?: Note): Promise<Note> {
     const send = async (timeoutMs?: number) =>
       changes(await decodeNote(await request<NoteWire>("PATCH", `/api/v1/notes/${id}`, patch, true, true, timeoutMs)));
     const switches = onlySwitches(patch);
-    if (!seen || !switches) return send();
-    // A note with a change still waiting here gets this one queued with it, so they reach the server in order.
-    if (await hasPendingChange(id)) {
-      const kept = await keepSwitch(seen, switches);
-      void syncNow();
-      return kept;
+    if (!seen || !switches) {
+      await settle(id);
+      return send();
     }
     return saveOrKeep(send, () => keepSwitch(seen, switches));
   },
 
   /** Deletes a note for good, whether or not it is in the trash. */
-  deleteNote: async (id: string) => changes(await request<void>("DELETE", `/api/v1/notes/${id}`)),
+  deleteNote: async (id: string) => {
+    await settle(id); // a change kept here would otherwise bring it back
+    return changes(await request<void>("DELETE", `/api/v1/notes/${id}`));
+  },
 
   /** Deletes every note in the trash for good. */
   emptyTrash: () => request<EmptyTrashResult>("DELETE", "/api/v1/notes/trash"),

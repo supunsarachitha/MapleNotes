@@ -6,9 +6,10 @@ import type { LabelWire, Note } from "./types";
 
 // Reads that the copy of every note on this device (lib/noteCopy.ts) can answer when the server cannot. The server is
 // asked first, as always; with a copy on the device a read waits at most COPY_WAIT_MS (a search SEARCH_WAIT_MS) and
-// then the copy answers, as it does when the request fails, a proxy answers for the server, or the service worker
-// answers from one of its saved reads (which may be older or missing notes). After a request ran out of time or
-// failed, or the worker answered from a saved copy, reads go straight to the copy for UNREACHABLE_MS, so a cold start
+// then the copy answers, as it does when the request fails or a proxy answers for the server. The copy is the only
+// place offline reads come from (the service worker keeps no notes since #245, only what starting the app needs).
+// After a request ran out of time or failed, or the worker answered the sign-in status from its saved copy, reads go
+// straight to the copy for UNREACHABLE_MS, so a cold start
 // offline waits once at most, not once per list. Meanwhile the page already shows the copy's answer (answerFromCopy,
 // lib/copyFirst.ts), so a person never waits on these reads; the server's answer replaces it when it comes.
 
@@ -136,7 +137,8 @@ export async function readWithCopy<T>(
     return answer;
   }
   if (savedAnswerCount() === savedBefore) return value;
-  // The worker answered from a saved read: the copy is at least as complete.
+  // The worker answered from a saved copy meanwhile (the status, while starting): the server is not being reached,
+  // and the copy is the better answer.
   const answer = await fromCopy();
   return answer === MISSING ? value : answer;
 }

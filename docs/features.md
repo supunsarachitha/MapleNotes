@@ -113,9 +113,10 @@ Everything Maple Notes does, feature by feature. The in-app Help explains how to
   note, habit and budget on the device (text only, kept up to date in the background), so it opens without a
   connection and shows and searches all of them, still encrypted on the device for end-to-end accounts; a switch in
   Settings → Notes & files turns this off for the device. Such a device also opens at once online: lists, searches,
-  the calendar, tags and labels show the copy straight away and update from the server a moment later. New notes and
-  edits made offline are kept on the device and saved when the server can be reached again; an edit never overwrites
-  a newer one made elsewhere, it is saved as a separate note instead. Pinning, archiving, moving to the trash and
+  the calendar, tags and labels show the copy straight away and update from the server a moment later. Saving is
+  instant: every change is kept on the device at once and sent in the background, marked "Not saved yet" until the
+  server has it, so offline changes are saved when the server can be reached again; an edit made offline never
+  overwrites a newer one made elsewhere, it is saved as a separate note instead. Pinning, archiving, moving to the trash and
   restoring work offline too: the lists change at once and the change is saved later, in the order made (the most
   recent change wins). Signing out deletes them. It also opens offline
   on a network that hangs (a VPN or private DNS left on, Wi-Fi without internet) and when a proxy such as Cloudflare
