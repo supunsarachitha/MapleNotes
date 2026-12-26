@@ -1,30 +1,51 @@
-// Types mirroring the server's API contracts (see /openapi/v1.json in development).
+// The web app's wire types. Wherever the server's shape is what the app needs, they are taken from the types generated
+// from the server's OpenAPI description (api.generated.ts, `npm run api:types`; see docs/development.md), so a server
+// change that breaks the client fails the type check. Where the app deliberately differs (decrypted fields, values it
+// narrows to a fixed list, fields it treats as optional), the hand-written type stays and a compile-time check at the
+// end of this file keeps it compatible with the server's.
 
-export type UserRole = "User" | "Admin";
+import type { components } from "./api.generated";
+
+/** The server's schemas, as generated from docs/openapi.json. */
+type Schemas = components["schemas"];
+
+/**
+ * A response as the server writes it. The description marks as required only the properties without a default,
+ * because a request may leave those out; a response always carries every property, so they are all present here.
+ */
+export type Sent<T> = T extends readonly (infer U)[]
+  ? Sent<U>[]
+  : T extends object
+    ? { -readonly [K in keyof T]-?: Sent<Exclude<T[K], undefined>> }
+    : T;
+
+/**
+ * The server's type `T` with some properties narrowed by the app (for example a string the server checks against a
+ * fixed list). Each override must name a property the server has and be assignable to the server's type.
+ */
+type Narrow<T, O extends { [K in keyof O]: K extends keyof T ? T[K] : never }> = Omit<T, keyof O> & O;
+
+/**
+ * The server's type `T` with some properties replaced by the app's own types, which are checked against the server's
+ * separately (for example a nested object the app reads more loosely). Each must name a property the server has.
+ */
+type Replace<T, O extends { [K in keyof O]: K extends keyof T ? unknown : never }> = Omit<T, keyof O> & O;
+
+/**
+ * The server's type `T` with properties `K` optional for the app: the server always sends them, but the app reads them
+ * with a default (and tests may leave them out). They must still be properties the server has.
+ */
+type Optional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
+
+export type UserRole = Schemas["UserRole"];
 
 /** How an account protects new notes and files (the database itself is always encrypted). */
-export type EncryptionMode = "Off" | "AtRest" | "EndToEnd";
+export type EncryptionMode = Schemas["EncryptionMode"];
 
-export interface User {
-  id: string;
-  username: string;
-  displayName: string;
-  role: UserRole;
-  encryptionMode: EncryptionMode;
-  /** The account has an end-to-end key, which this browser must unlock to read the account's encrypted content. */
-  hasEndToEndKey: boolean;
-  createdAtUtc: string;
-  preferences: Preferences;
-  /** For an account with an end-to-end key, the mode its owner chose, sealed by a browser (lib/modeRecord.ts). */
-  endToEndModeRecord?: string | null;
-  /** Signing in needs a code from an authenticator app as well as the password. */
-  twoFactorEnabled?: boolean;
-  /**
-   * The server requires a second factor for this account and it has none: until it sets up two-factor sign-in or a
-   * passkey, every other API call answers 403 with the code {@link SECOND_FACTOR_ENROLMENT_REQUIRED}.
-   */
-  secondFactorEnrolmentRequired?: boolean;
-}
+export type User = Optional<
+  Narrow<Sent<Schemas["UserResponse"]>, { preferences: Preferences }>,
+  "endToEndModeRecord" | "twoFactorEnabled" | "secondFactorEnrolmentRequired"
+>;
 
 /** The problem `code` of the 403 a session gets while it must set up a second factor first. */
 export const SECOND_FACTOR_ENROLMENT_REQUIRED = "second_factor_enrolment_required";
@@ -36,9 +57,7 @@ export const SECOND_FACTOR_ENROLMENT_REQUIRED = "second_factor_enrolment_require
 export const CONFIRMATION_REQUIRED = "confirmation_required";
 
 /** Until when this session counts as recently confirmed; null when it does not. */
-export interface ConfirmationStatus {
-  confirmedUntilUtc: string | null;
-}
+export type ConfirmationStatus = Sent<Schemas["ConfirmationResponse"]>;
 
 /** Who must sign in with two-factor sign-in or a passkey (an instance setting). */
 export const SECOND_FACTOR_RULES = ["Off", "Administrators", "Everyone"] as const;
@@ -67,78 +86,19 @@ export const ACCENTS = ["Maple", "Ocean", "Forest", "Teal", "Plum", "Amber", "Sl
 export type Accent = (typeof ACCENTS)[number];
 
 /** An account's writing and feature preferences, shared by all of its devices. */
-export interface Preferences {
-  /** Show a title field when writing; a title is the note's first line, as a Markdown heading. */
-  noteTitles: boolean;
-  /** With titles on, start a new note's title with today's date. */
-  dateInTitles: boolean;
-  /** With titles on, give quick notes a title field too. */
-  quickNoteTitles: boolean;
-  /** How dates are written in titles and daily notes. */
-  dateFormat: DateFormat;
-  /** Show the Todo tab. */
-  todoLists: boolean;
-  /** Show the Quick notes tab. */
-  quickNotes: boolean;
-  /** Show today's daily note at the top of Home. */
-  dailyNotes: boolean;
-  /** The ID of the note whose text starts each new daily note, or "" for none. */
-  dailyNoteTemplate: string;
-  /** Show a month calendar in the side menu. */
-  calendar: boolean;
-  /** Show the Habits tab. */
-  habitTracker: boolean;
-  /** Show the Budgets page. */
-  budgets: boolean;
-  /** The ISO 4217 code of every budget's currency, e.g. "LKR"; "" until one is chosen (see `suggestCurrency`). */
-  budgetCurrency: string;
-  /** The allowance for surprises new budget projects start with, as a percentage (0 to 100) of what is still expected. */
-  budgetSurprisePercent: number;
-  /** Show the Archive page and the Archive action. */
-  archive: boolean;
-  /** Show the Tags page. */
-  tags: boolean;
-  /** Show Help in the side menu (the guide stays at /help either way). */
-  helpMenu: boolean;
-  /** Shrink photos in the browser before they upload. */
-  shrinkPhotos: boolean;
-  /** How far shrinking makes photos smaller (see lib/shrinkPhoto.ts). */
-  photoSize: PhotoSize;
-  /** Show previews of links in notes (the server fetches the pages). */
-  linkPreviews: boolean;
-  /** Double-tap (or double-click) a note to edit it. */
-  doubleTapToEdit: boolean;
-  /** Add the current time on its own line when a note opens for writing on Home. */
-  stampTimeOnOpen: boolean;
-  /** Open the note editor in full screen. */
-  openFullScreen: boolean;
-  /** Suggest existing tags while a #tag is being typed. */
-  tagSuggestions: boolean;
-  /** Coloured labels on notes. */
-  labels: boolean;
-  /** Deleting moves notes to the trash, where they stay for `trashDays`. */
-  trash: boolean;
-  theme: Theme;
-  accent: Accent;
-  /** The side menu's text size. */
-  menuTextSize: MenuTextSize;
-  /** Days deleted notes stay in the trash before they are deleted for good; 0 keeps them until it is emptied. */
-  trashDays: TrashDays;
-  /** The size of note text in lists and cards (and of the writing box, which stays at least 16px). */
-  noteTextSize: NoteTextSize;
-  /** The first day of the week in calendars; Auto follows the browser's language settings. */
-  weekStart: WeekStart;
-  /** IANA time zone for dates, times, daily notes and habits on every device; "" uses each device's own. */
-  timeZone: string;
-  /** The side menu's items in the chosen order, separated by commas; empty for the default order (see lib/menu.ts). */
-  menuOrder: string;
-  /** Offer five smilies where a note or quick note is written; turning it off hides them but keeps the moods. */
-  moodTracker: boolean;
-  /** Offer a sticker button where a note or quick note is written, with the sticker packs added in this browser. */
-  stickers: boolean;
-  /** The labels new notes from Home's + button start with: label IDs separated by commas; empty for none. */
-  defaultLabels: string;
-}
+export type Preferences = Narrow<
+  Sent<Schemas["UserPreferences"]>,
+  {
+    dateFormat: DateFormat;
+    photoSize: PhotoSize;
+    theme: Theme;
+    accent: Accent;
+    menuTextSize: MenuTextSize;
+    trashDays: TrashDays;
+    noteTextSize: NoteTextSize;
+    weekStart: WeekStart;
+  }
+>;
 
 export const PHOTO_SIZES = ["Large", "Medium", "Small"] as const;
 export type PhotoSize = (typeof PHOTO_SIZES)[number];
@@ -152,49 +112,20 @@ export const WEEK_STARTS = ["Auto", "Sunday", "Monday", "Saturday"] as const;
 export type WeekStart = (typeof WEEK_STARTS)[number];
 
 /** A preview of a web page linked from a note. */
-export interface LinkPreview {
-  url: string;
-  title: string;
-  description: string | null;
-  siteName: string;
-}
+export type LinkPreview = Sent<Schemas["LinkPreviewResponse"]>;
 
 /** Argon2id parameters for deriving an account's keys from its password (docs/e2ee-spec.md §1). */
-export interface KdfParamsWire {
-  /** 16 bytes, base64. */
-  salt: string;
-  memoryKiB: number;
-  iterations: number;
-  parallelism: number;
-}
+export type KdfParamsWire = Sent<Schemas["KdfParameters"]>;
 
-export interface Prelogin {
-  kdf: KdfParamsWire;
-  /** The account predates key-derived sign-in: send the password once alongside the key so the server can upgrade it. */
-  upgrade: boolean;
-}
+export type Prelogin = Narrow<Sent<Schemas["PreloginResponse"]>, { kdf: KdfParamsWire }>;
 
 /** Proof of the account password: the derived authentication key (and, for an account being upgraded, the password). */
-export interface CredentialProof {
-  authKey: string;
-  password?: string;
-}
+export type CredentialProof = Narrow<Schemas["CredentialProof"], { password?: string }>;
 
-export interface AuthStatus {
-  setupRequired: boolean;
-  registrationOpen: boolean;
-  user: User | null;
-  /** Whether this server allows link previews at all. */
-  linkPreviewsAvailable?: boolean;
-  /** The app's name and icon, as administrators set them. */
-  branding?: { appName: string; iconUrl: string | null };
-  /** The server's version; only sent to signed-in users. */
-  version?: string | null;
-  /** Whether this session was started with "keep me signed in"; only then are notes kept for offline reading. */
-  sessionPersistent?: boolean;
-  /** For administrators: set while the backup to the backup folder is failing, so every page shows a banner. */
-  backupProblem?: BackupProblem | null;
-}
+export type AuthStatus = Optional<
+  Replace<Sent<Schemas["AuthStatusResponse"]>, { user: User | null }>,
+  "linkPreviewsAvailable" | "branding" | "version" | "sessionPersistent" | "backupProblem"
+>;
 
 /** An attachment as components use it: an end-to-end file's name, type and size decrypted. */
 export interface Attachment {
@@ -213,14 +144,10 @@ export interface Attachment {
 }
 
 /** An attachment as the API returns it: end-to-end files carry `encryptedMetadata` instead of a name and type. */
-export interface AttachmentWire extends Omit<Attachment, "fileName" | "contentType" | "endToEnd"> {
-  fileName: string | null;
-  contentType: string | null;
-  encryptedMetadata?: string | null;
-}
+export type AttachmentWire = Optional<Sent<Schemas["AttachmentResponse"]>, "encryptedMetadata" | "isSticker">;
 
 /** Where a note belongs: the Home timeline, the Todo tab, the Quick notes tab or the Habits page. */
-export type NoteKind = "Note" | "Todo" | "Quick" | "Habit" | "Budget";
+export type NoteKind = Schemas["NoteKind"];
 
 /** How the writer felt, from awful to great; only timeline notes and quick notes have one. */
 export const NOTE_MOODS = ["Awful", "Bad", "Okay", "Good", "Great"] as const;
@@ -264,29 +191,21 @@ export interface NotePage {
 }
 
 /** A note as the API returns it: end-to-end encrypted notes carry `encryptedContent` instead of `content`. */
-export interface NoteWire extends Omit<Note, "content" | "attachments"> {
-  content: string | null;
-  encryptedContent?: string | null;
-  /** An end-to-end note's mood, encrypted and padded (docs/e2ee-spec.md §2a). */
-  encryptedMood?: string | null;
-  attachments: AttachmentWire[];
-}
+export type NoteWire = Optional<
+  Replace<Narrow<Sent<Schemas["NoteResponse"]>, { labelIds: string[]; mood: NoteMood | null }>, { attachments: AttachmentWire[] }>,
+  "dailyDate" | "labelIds" | "trashedAtUtc" | "mood" | "encryptedContent" | "encryptedMood"
+> & {
+  /** Written or edited offline and kept on this device until the server has it (lib/outbox.ts); never sent by the server. */
+  pending?: boolean;
+};
 
-export interface NotePageWire {
-  items: NoteWire[];
-  nextCursor: string | null;
-}
+export type NotePageWire = Replace<Sent<Schemas["NotePageResponse"]>, { items: NoteWire[] }>;
 
 /** Note text encrypted in the browser, with blind tag tokens and encrypted tag names (docs/e2ee-spec.md §2, §4). */
-export interface EncryptedNoteWire {
-  content: string;
-  tags: Array<{ token: string; name: string }>;
-  /** The mood, encrypted and padded, "none" included; left out to keep the note's mood. */
-  mood?: string;
-}
+export type EncryptedNoteWire = Narrow<Schemas["EncryptedNote"], { tags: Schemas["EncryptedTag"][]; mood?: string }>;
 
 /** feed: active unpinned notes; pinned; active: all active notes (search/tags); archived; trash. */
-export type NoteState = "feed" | "pinned" | "active" | "archived" | "trash";
+export type NoteState = Lowercase<Schemas["NoteState"]>;
 
 export interface Tag {
   name: string;
@@ -294,12 +213,7 @@ export interface Tag {
 }
 
 /** A tag as the API returns it: end-to-end tags have a token and an encrypted name instead of a name. */
-export interface TagWire {
-  name: string | null;
-  noteCount: number;
-  token?: string | null;
-  encryptedName?: string | null;
-}
+export type TagWire = Optional<Sent<Schemas["TagResponse"]>, "token" | "encryptedName">;
 
 /** The colours a label can have (lib/labels.ts has their shades). */
 export const LABEL_COLORS = ["Grey", "Red", "Orange", "Amber", "Green", "Teal", "Blue", "Indigo", "Purple", "Pink"] as const;
@@ -319,261 +233,81 @@ export interface Label {
 }
 
 /** A label as the API returns it: end-to-end labels carry `encryptedName` instead of a name. */
-export interface LabelWire {
-  id: string;
-  name: string | null;
-  encryptedName?: string | null;
-  color: LabelColor;
-  noteCount: number;
-  hideNotes?: boolean;
-}
+export type LabelWire = Optional<Narrow<Sent<Schemas["LabelResponse"]>, { color: LabelColor }>, "encryptedName" | "hideNotes">;
 
 /** What emptying the trash deleted. */
-export interface EmptyTrashResult {
-  notes: number;
-  files: number;
-}
+export type EmptyTrashResult = Sent<Schemas["EmptyTrashResponse"]>;
 
 /** How much the signed-in account stores. */
-export interface StorageUsage {
-  notesBytes: number;
-  noteCount: number;
-  filesBytes: number;
-  fileCount: number;
-  totalBytes: number;
-  /** The most the account may store, notes and files together, as set by an administrator; null for no limit. */
-  quotaBytes: number | null;
-}
+export type StorageUsage = Sent<Schemas["StorageUsageResponse"]>;
 
 /** The database's size before and after compacting it (with its write-ahead log). */
-export interface CompactResult {
-  bytesBefore: number;
-  bytesAfter: number;
-}
+export type CompactResult = Sent<Schemas["CompactDatabaseResponse"]>;
 
 /** What deleting all of an account's notes and files removed. */
-export interface DeletedContent {
-  notes: number;
-  files: number;
-}
+export type DeletedContent = Sent<Schemas["DeletedContentResponse"]>;
 
 /** Instance settings that administrators change. */
-export interface InstanceSettings {
-  allowRegistration: boolean;
-  /** The most each account may store, notes and files together, in megabytes; null for no limit. */
-  storageQuotaMb: number | null;
-  /** The app's name, or null for Maple Notes. */
-  appName: string | null;
-  /** How many days a session lasts after it was last used (1 to 400). */
-  sessionDays: number;
-  /** Who must sign in with two-factor sign-in or a passkey. Leaving it out of a save keeps the current rule. */
-  requireSecondFactor?: SecondFactorRule;
-}
+export type InstanceSettings = Optional<Sent<Schemas["InstanceSettingsResponse"]>, "requireSecondFactor">;
 
 /** What the instance stores on its data volume, for administrators (totals only). */
-export interface InstanceStorage {
-  databaseBytes: number;
-  filesBytes: number;
-  backupsBytes: number;
-  freeBytes: number | null;
-  totalBytes: number;
-}
+export type InstanceStorage = Sent<Schemas["InstanceStorageResponse"]>;
 
-export type ReminderRepeat = "None" | "Daily" | "Weekly" | "Monthly";
+export type ReminderRepeat = Schemas["ReminderRepeat"];
 
 /** A note's reminder: the local time it was set for, in its time zone, and when it next goes off. */
-export interface Reminder {
-  noteId: string;
-  /** Local date and time, `yyyy-MM-ddTHH:mm`, in `timeZone`. */
-  at: string;
-  timeZone: string;
-  repeat: ReminderRepeat;
-  nextAtUtc: string;
-  lastSentAtUtc: string | null;
-}
+export type Reminder = Sent<Schemas["ReminderResponse"]>;
 
 /** A device that receives the account's notifications. */
 /** A signed-in browser or device of the account (Settings → Security). */
-export interface SignedInSession {
-  id: string;
-  /** A short description such as "Firefox on Windows". */
-  device: string;
-  ipAddress: string | null;
-  createdAtUtc: string;
-  lastSeenAtUtc: string;
-  /** When it ends at the latest, however often it is used. */
-  expiresAtUtc: string;
-  /** Whether this is the browser making the request. */
-  current: boolean;
-  /** Whether it signed in from a browser and network the account had not used in the last 90 days. */
-  newDevice: boolean;
-}
+export type SignedInSession = Sent<Schemas["SessionResponse"]>;
 
-export interface PushDevice {
-  id: string;
-  name: string;
-  /** Its push endpoint, so a browser can tell which device is itself. */
-  endpoint: string;
-  createdAtUtc: string;
-  lastSentAtUtc: string | null;
-}
+export type PushDevice = Sent<Schemas["PushSubscriptionResponse"]>;
 
-export type AuditEvent =
-  | "SignIn"
-  | "SignInFailed"
-  | "SettingsChanged"
-  | "AccountChanged"
-  | "AccountDeleted"
-  | "PasswordChanged"
-  | "TwoFactorEnabled"
-  | "TwoFactorDisabled"
-  | "RecoveryCodesReplaced"
-  | "PasskeyAdded"
-  | "PasskeyRemoved"
-  | "RecoveryKeyReplaced"
-  | "EncryptionChanged"
-  | "SignedOutEverywhere"
-  | "BackupSettingsChanged"
-  | "BackupFailed"
-  | "BackupPruned";
-export type AuditFilter = "All" | "SignIns" | "FailedSignIns" | "Admin" | "Security";
+export type AuditEvent = Schemas["AuditEvent"];
+export type AuditFilter = Schemas["AuditFilter"];
 
 /** One line of the audit log (administrators only). */
-export interface AuditEntry {
-  id: number;
-  atUtc: string;
-  event: AuditEvent;
-  /** Who signed in, tried to, or acted; empty for a passkey nobody owns. */
-  username: string;
-  /** The account an administrator changed or deleted. */
-  targetUsername: string | null;
-  method: "Password" | "Passkey" | null;
-  detail: string;
-  ipAddress: string | null;
-}
+export type AuditEntry = Narrow<Sent<Schemas["AuditEntryResponse"]>, { method: "Password" | "Passkey" | null }>;
 
-export interface AuditPage {
-  items: AuditEntry[];
-  nextCursor: number | null;
-}
+export type AuditPage = Narrow<Sent<Schemas["AuditPageResponse"]>, { items: AuditEntry[] }>;
 
 /** The result of checking the audit log's hash chain (administrators only). */
-export interface AuditVerification {
-  /** Whether every covered entry is unchanged and none is missing in between. */
-  intact: boolean;
-  checkedEntries: number;
-  /** Entries written before the chain started (before version 1.22), which it cannot vouch for. */
-  uncoveredEntries: number;
-  /** The first entry that was changed, or that follows a deleted one. */
-  firstBrokenId: number | null;
-  problem: string | null;
-  startedAtUtc: string | null;
-  prunedThroughId: number;
-}
+export type AuditVerification = Sent<Schemas["AuditVerifyResponse"]>;
 
-export interface AdminUser {
-  id: string;
-  username: string;
-  displayName: string;
-  role: UserRole;
-  isDisabled: boolean;
-  noteCount: number;
-  createdAtUtc: string;
-  /** The account signs in with an authenticator code as well as the password. */
-  twoFactorEnabled?: boolean;
-  /** The account has at least one passkey. */
-  hasPasskey?: boolean;
-}
+export type AdminUser = Optional<Sent<Schemas["AdminUserResponse"]>, "twoFactorEnabled" | "hasPasskey">;
 
 /** Whether two-factor sign-in is on, and how many recovery codes are left. */
 /** A passkey of the signed-in account. */
-export interface Passkey {
-  id: string;
-  name: string;
-  /** Synced to other devices by a password manager or the platform. */
-  backedUp: boolean;
-  createdAtUtc: string;
-  lastUsedAtUtc: string | null;
-  /** The credential ID (base64), so the browser can ask for this passkey. */
-  credentialId: string;
-  /** Whether it also unlocks the end-to-end notes (docs/e2ee-spec.md §6a). */
-  unlocksNotes: boolean;
-}
+export type Passkey = Sent<Schemas["PasskeyResponse"]>;
 
 /** A passkey that unlocks the notes, with the data key wrapped for it. */
-export interface PasskeyUnlockKey {
-  id: string;
-  credentialId: string;
-  wrappedKey: string;
-}
+export type PasskeyUnlockKey = Sent<Schemas["PasskeyUnlockKey"]>;
 
 /** Options for adding a passkey; binary fields are base64. */
-export interface PasskeyCreationOptions {
-  challengeId: string;
-  challenge: string;
-  rp: { id: string; name: string };
-  user: { id: string; name: string; displayName: string };
-  algorithms: number[];
-  excludeCredentials: Array<{ id: string; transports: string[] | null }>;
-  timeoutMs: number;
-}
+export type PasskeyCreationOptions = Sent<Schemas["PasskeyCreationOptions"]>;
 
 /** Options for signing in with a passkey; binary fields are base64. */
-export interface PasskeyRequestOptions {
-  challengeId: string;
-  challenge: string;
-  rpId: string;
-  timeoutMs: number;
-}
+export type PasskeyRequestOptions = Sent<Schemas["PasskeyRequestOptions"]>;
 
-export interface TwoFactorStatus {
-  enabled: boolean;
-  recoveryCodesLeft: number;
-}
+export type TwoFactorStatus = Sent<Schemas["TwoFactorStatusResponse"]>;
 
 /** A new authenticator secret, not saved until a code from the app confirms it. */
-export interface TwoFactorSetup {
-  /** The secret in Base32, for typing into an app. */
-  secret: string;
-  /** The otpauth:// link, shown as a QR code. */
-  uri: string;
-}
+export type TwoFactorSetup = Sent<Schemas["TwoFactorSetupResponse"]>;
 
-export interface EncryptionStatus {
-  mode: EncryptionMode;
-  /** True while existing notes and files are still being converted in the background. */
-  inProgress: boolean;
-  totalItems: number;
-  remainingItems: number;
-}
+export type EncryptionStatus = Sent<Schemas["EncryptionStatusResponse"]>;
 
 /** The next items the browser converts after a change to or from end-to-end encryption. */
-export interface ConversionBatch {
-  /** End-to-end: encrypt these items; any other mode: decrypt them. */
-  mode: EncryptionMode;
-  remaining: number;
-  notes: Array<{
-    id: string;
-    content: string | null;
-    encryptedContent: string | null;
-    updatedAtUtc: string;
-    /** Entering end-to-end mode: the mood to encrypt. */
-    mood?: NoteMood | null;
-    /** Leaving it: the encrypted mood to decrypt, if the note has one. */
-    encryptedMood?: string | null;
-  }>;
-  attachments: Array<{
-    id: string;
-    fileName: string | null;
-    contentType: string | null;
-    sizeBytes: number;
-    encryptedMetadata: string | null;
-    /** Entering end-to-end mode: whether the file is a sticker. */
-    isSticker?: boolean;
-  }>;
-  /** Labels whose names to encrypt or decrypt; they are saved again with PUT /api/v1/labels/{id}. */
-  labels?: Array<{ id: string; name: string | null; encryptedName: string | null }>;
-}
+export type ConversionBatch = Optional<
+  Replace<
+    Sent<Schemas["ConversionBatchResponse"]>,
+    {
+      notes: Array<Optional<Narrow<Sent<Schemas["ConversionNote"]>, { mood: NoteMood | null }>, "mood" | "encryptedMood">>;
+      attachments: Array<Optional<Sent<Schemas["ConversionAttachment"]>, "isSticker">>;
+    }
+  >,
+  "labels"
+>;
 
 /** RFC 9457 problem details returned by the API for errors. */
 export interface ProblemDetails {
@@ -588,102 +322,71 @@ export interface ProblemDetails {
 }
 
 /** A sign-in from a new device that the owner has not dismissed yet (shown as a banner). */
-export interface SignInNotice {
-  id: string;
-  /** A short description such as "Safari on iOS". */
-  device: string;
-  atUtc: string;
-}
+export type SignInNotice = Sent<Schemas["SignInNoticeResponse"]>;
 
 // The scheduled backup to a folder (Features/Backup): the folder is MAPLE_BACKUP_DIR, usually a share Docker mounts.
 
 /** Why a backup run or a folder check failed. */
-export type BackupError =
-  "NotConfigured" | "NotConnected" | "AccessDenied" | "NoSpace" | "VerifyFailed" | "Stopped" | "TimedOut" | "Failed";
+export type BackupError = Schemas["BackupError"];
 
-export type BackupTrigger = "Scheduled" | "CatchUp" | "Manual";
-export type BackupOutcome = "Succeeded" | "Failed" | "Stopped";
-export type BackupStep = "Snapshot" | "Files" | "KeyRing" | "Verify" | "Retention";
+export type BackupTrigger = Schemas["BackupTrigger"];
+export type BackupOutcome = Schemas["BackupOutcome"];
+export type BackupStep = Schemas["BackupStep"];
 
 /** Backups are failing: two failed runs in a row, or no good backup for 36 hours. */
-export interface BackupProblem {
-  consecutiveFailures: number;
-  lastSuccessAtUtc: string | null;
-  error: BackupError | null;
-  message: string | null;
-}
+export type BackupProblem = Sent<Schemas["BackupProblem"]>;
 
 /** The daily schedule; saved means daily backups are on. */
-export interface BackupSettings {
-  /** `HH:mm`, in `timeZone`. */
-  timeOfDay: string;
-  timeZone: string;
-  verifyAfterUpload: boolean;
-}
+export type BackupSettings = Sent<Schemas["BackupSettingsView"]>;
 
 /** The backup folder as the server sees it now. */
-export interface BackupFolder {
-  path: string;
-  connected: boolean;
-  error: BackupError | null;
-  message: string | null;
-  freeBytes: number | null;
-}
+export type BackupFolder = Sent<Schemas["BackupFolderView"]>;
 
-export interface BackupProgress {
-  runId: string;
-  trigger: BackupTrigger;
-  startedAtUtc: string;
-  step: BackupStep;
-  bytesDone: number;
-  bytesTotal: number;
-  filesDone: number;
-  filesTotal: number;
-  databaseBytes: number;
-  stopRequested: boolean;
-}
+export type BackupProgress = Sent<Schemas["BackupProgress"]>;
 
-export interface BackupRun {
-  id: string;
-  startedAtUtc: string;
-  finishedAtUtc: string;
-  trigger: BackupTrigger;
-  outcome: BackupOutcome;
-  bytes: number;
-  files: number;
-  name: string | null;
-  verified: boolean;
-  error: BackupError | null;
-  message: string | null;
-  warning: string | null;
-  deleted: number;
-  /** Why its archive is still kept ("Daily", "Weekly", "Monthly", "Newest"), or null when gone or failed. */
-  keep: string | null;
-}
+export type BackupRun = Sent<Schemas["BackupRunView"]>;
 
-export interface BackupStatus {
-  /** Null when MAPLE_BACKUP_DIR is not set: the feature is not set up. */
-  folder: BackupFolder | null;
-  /** Null while daily backups are off. */
-  settings: BackupSettings | null;
-  running: BackupProgress | null;
-  nextRunAtUtc: string | null;
-  lastSuccess: BackupRun | null;
-  runs: BackupRun[];
-  copies: number;
-  copiesBytes: number;
-  problem: BackupProblem | null;
-  serverBytes: number;
-  keepDaily: number;
-  keepWeekly: number;
-  keepMonthly: number;
-}
+export type BackupStatus = Sent<Schemas["BackupStatusResponse"]>;
 
-export interface BackupCheck {
-  ok: boolean;
-  error: BackupError | null;
-  message: string;
-  location: string | null;
-  freeBytes: number | null;
-  warning: string | null;
-}
+export type BackupCheck = Sent<Schemas["BackupCheckResponse"]>;
+
+// -----------------------------------------------------------------------------------------------------------------
+// Compile-time checks that the hand-written parts above stay compatible with the server (they fail `tsc`, not a test).
+
+type Equal<A, B> = (<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2 ? true : false;
+type Assert<T extends true> = T;
+/** What the app sends has the shape the server reads, with no property the server would ignore. */
+type Sends<Client, Server> = [Client] extends [Server] ? ([Exclude<keyof Client, keyof Server>] extends [never] ? true : false) : false;
+/** Every property of an app-side type (decrypted, so not a wire type) is one the server has. */
+type NamesOnly<Client, Server> = [Exclude<keyof Client, keyof Server>] extends [never] ? true : false;
+
+/** Mood names are the server's, without "None": the server answers null for a note without a mood. */
+export type MoodsMatchServer = Assert<Equal<NoteMood, Exclude<Schemas["NoteMood"], "None">>>;
+export type SecondFactorRulesMatchServer = Assert<Equal<SecondFactorRule, Schemas["SecondFactorRule"]>>;
+
+/** Request bodies the app builds from these types. */
+export type RequestsMatchServer = Assert<
+  [
+    Sends<Preferences, Schemas["UserPreferences"]>,
+    Sends<InstanceSettings, Schemas["UpdateInstanceSettingsRequest"]>,
+    Sends<BackupSettings, Schemas["BackupSettingsRequest"]>,
+    Sends<CredentialProof, Schemas["CredentialProof"]>,
+    Sends<EncryptedNoteWire, Schemas["EncryptedNote"]>,
+  ] extends true[]
+    ? true
+    : false
+>;
+
+/** The app's decrypted types add only their own client-side flags to the server's names. */
+export type DecryptedTypesMatchServer = Assert<
+  [
+    NamesOnly<Omit<Note, "pending">, Schemas["NoteResponse"]>,
+    NamesOnly<Omit<Attachment, "endToEnd">, Schemas["AttachmentResponse"]>,
+    NamesOnly<Omit<Label, "unreadable">, Schemas["LabelResponse"]>,
+    NamesOnly<Tag, Schemas["TagResponse"]>,
+    // ProblemDetails also reads extension members (twoFactorRequired, code) that the description does not list.
+    NamesOnly<Pick<ProblemDetails, "title" | "detail" | "status" | "errors">, Schemas["ValidationProblemDetails"]>,
+  ] extends true[]
+    ? true
+    : false
+>;
