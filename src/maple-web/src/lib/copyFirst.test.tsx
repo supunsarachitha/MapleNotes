@@ -7,7 +7,7 @@ import v from "../crypto/test-vectors.json";
 import { NoteList } from "../components/NoteList";
 import { onScreen } from "../test/viewport";
 import { api, refreshAntiforgeryToken } from "./api";
-import { copyFirst } from "./copyFirst";
+import { copyFirst, noteKeptChange } from "./copyFirst";
 import { forgetCopy, refreshCopy, resetCopyForTests, setCopyOwner, type CopyFetcher } from "./noteCopy";
 import { setContentSession } from "./noteCrypto";
 import { isOffline, noteApiResponse } from "./offline";
@@ -275,5 +275,44 @@ describe("note lists start from the copy", () => {
     expect(result.current.isPending).toBe(true);
     server.resolve(json({ items: [wire(1, "Server")], nextCursor: null }));
     await waitFor(() => expect(result.current.data?.pages[0]!.items.map((item) => item.content)).toEqual(["Server"]));
+  });
+});
+
+describe("refreshing after a change kept on this device (#245)", () => {
+  it("shows the copy's answer at once instead of waiting for the server, and the server's when it comes", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryKey = ["notes", "feed"];
+    client.setQueryData(queryKey, ["before"]);
+    const server = later<string[]>();
+    const run = (fromCopy: string[]) =>
+      copyFirst(
+        { client, queryKey },
+        () => server.promise,
+        async () => fromCopy,
+      );
+
+    // An ordinary refresh keeps what is shown until the server answers.
+    const plain = client.fetchQuery({ queryKey, queryFn: () => run(["copy"]), staleTime: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(client.getQueryData(queryKey)).toEqual(["before"]);
+    server.resolve(["server"]);
+    await plain;
+
+    noteKeptChange();
+    const next = later<string[]>();
+    const kept = client.fetchQuery({
+      queryKey,
+      queryFn: () =>
+        copyFirst(
+          { client, queryKey },
+          () => next.promise,
+          async () => ["copy with the kept note"],
+        ),
+      staleTime: 0,
+    });
+    await waitFor(() => expect(client.getQueryData(queryKey)).toEqual(["copy with the kept note"]));
+    next.resolve(["server with the note"]);
+    await kept;
+    expect(client.getQueryData(queryKey)).toEqual(["server with the note"]);
   });
 });

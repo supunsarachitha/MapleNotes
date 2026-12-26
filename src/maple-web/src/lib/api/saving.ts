@@ -1,4 +1,5 @@
 import { ApiError } from "../apiError";
+import { noteKeptChange } from "../copyFirst";
 import { copyChanged } from "../noteCopy";
 import { COPY_WAIT_MS, serverKnownUnreachable } from "../offlineReads";
 import { hasPendingChange, keepsChanges } from "../outbox";
@@ -32,7 +33,8 @@ export const SETTLE_WAIT_MS = 5_000;
 export async function saveOrKeep<T>(send: (timeoutMs: number) => Promise<T>, keep: (() => Promise<T>) | null): Promise<T> {
   if (!keep || !keepsChanges()) return withDeadline(send, WRITE_GIVE_UP_MS);
   const kept = await keep();
-  syncNow();
+  noteKeptChange(); // the lists refreshed after it show it from the copy at once (lib/copyFirst.ts)
+  void syncNow();
   return kept;
 }
 

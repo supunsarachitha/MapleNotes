@@ -7,7 +7,7 @@ import {
   type QueryFunctionContext,
 } from "@tanstack/react-query";
 import { api } from "./api";
-import { copyFirst, firstPageOnly } from "./copyFirst";
+import { keptRecently, copyFirst, firstPageOnly } from "./copyFirst";
 import { e2ee } from "./e2ee";
 import { dayRange } from "./dates";
 import { inState } from "./outbox";
@@ -150,7 +150,16 @@ export function calendarQueryFn(from: string, to: string, timeZone: string, kind
  */
 export const REFRESH_WAIT_MS = 2_000;
 
-/** Refreshes every note list, the tag list and the label counts after a change; resolves at most REFRESH_WAIT_MS later. */
+/**
+ * After a change kept on this device (#245), the wait is shorter: the lists already show it from the copy (lib/copyFirst.ts)
+ * and the server's answer is not needed to go on.
+ */
+export const KEPT_REFRESH_WAIT_MS = 300;
+
+/**
+ * Refreshes every note list, the tag list and the label counts after a change; resolves at most REFRESH_WAIT_MS later
+ * (KEPT_REFRESH_WAIT_MS right after a change was kept on this device).
+ */
 export function useInvalidateNotes() {
   const client = useQueryClient();
   return (): Promise<void> => {
@@ -161,7 +170,7 @@ export function useInvalidateNotes() {
     ]).then(() => undefined);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, REFRESH_WAIT_MS);
+      timer = setTimeout(resolve, keptRecently() ? KEPT_REFRESH_WAIT_MS : REFRESH_WAIT_MS);
     });
     return Promise.race([refreshed, late]).finally(() => clearTimeout(timer));
   };
