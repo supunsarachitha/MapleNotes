@@ -15,7 +15,7 @@
 # routine refreshes them with `python3 scripts/refresh-base-images.py`, which looks up each tag's current digest.
 
 # ---------------------------------------------------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS web
+FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS web
 WORKDIR /src
 COPY src/maple-web/package.json src/maple-web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -23,7 +23,7 @@ COPY src/maple-web/ ./
 RUN npm run build
 
 # ---------------------------------------------------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60 AS build
 ARG TARGETARCH
 WORKDIR /src
 
@@ -46,7 +46,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute-chiseled-extra@sha256:d7907c6
 
 LABEL org.opencontainers.image.title="Maple Notes" \
       org.opencontainers.image.description="Self-hosted micro-note taking, encrypted at rest or end to end" \
-      org.opencontainers.image.version="1.35.0" \
+      org.opencontainers.image.version="1.35.1" \
       org.opencontainers.image.source="https://github.com/supunsarachitha/MapleNotes" \
       org.opencontainers.image.licenses="PolyForm-Noncommercial-1.0.0"
 
