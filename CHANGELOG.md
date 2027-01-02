@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.35.1] - 2027-01-02
+
 ### Changed
 
 - Docs and website: instant saving described on the website and README, the service worker's role in the architecture
   source layout brought up to date, and `THIRD-PARTY-NOTICES.md` regenerated for the shipped package versions.
+- Routine maintenance: web app dependencies moved to their latest patch and minor releases (Vite 8.4.6, TypeScript 7.1.2,
+  @vitejs/plugin-react 6.4, fflate 0.8.4, and others), and the Docker base images refreshed to their current digests.
 
 ## [1.35.0] - 2026-12-26
 
@@ -1187,7 +1191,8 @@ First release.
 - **Uploaded files** are served inline only for passive media types, and always with `nosniff` and a sandboxing
   Content-Security-Policy.
 
-[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.35.0...HEAD
+[Unreleased]: https://github.com/supunsarachitha/MapleNotes/compare/v1.35.1...HEAD
+[1.35.1]: https://github.com/supunsarachitha/MapleNotes/compare/v1.35.0...v1.35.1
 [1.35.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.34.1...v1.35.0
 [1.34.1]: https://github.com/supunsarachitha/MapleNotes/compare/v1.34.0...v1.34.1
 [1.34.0]: https://github.com/supunsarachitha/MapleNotes/compare/v1.33.0...v1.34.0
